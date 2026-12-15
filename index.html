@@ -411,12 +411,59 @@
     .ai-status.error { display: block; background: rgba(239, 68, 68, 0.14); color: #ef4444; }
 
     @media (max-width: 768px) {
+      #app { height: 100dvh; }
+      .topbar {
+        align-items: stretch;
+        gap: 8px;
+        padding: 8px 10px;
+        max-height: 34dvh;
+        overflow-y: auto;
+      }
+      .brand-group, .tool-group {
+        width: 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding: 1px 0 4px;
+        scrollbar-width: thin;
+      }
+      .brand-group { align-items: center; }
+      .tool-group { gap: 6px; }
+      .brand-group > *, .tool-group > * { flex: 0 0 auto; }
+      .logo { font-size: 13px; }
+      .logo-badge { width: 24px; height: 24px; }
+      input.map-title { width: 125px; min-width: 100px; }
+      select, button.btn { min-height: 34px; }
+      .save-status { white-space: nowrap; }
       .inspector {
         position: absolute;
-        right: 0; top: 0; bottom: 0;
-        box-shadow: -8px 0 24px rgba(0,0,0,0.15);
+        right: 8px;
+        top: 8px;
+        bottom: 8px;
+        width: min(320px, calc(100vw - 16px));
+        max-width: calc(100vw - 16px);
+        border: 1px solid var(--ui-border);
+        border-radius: 14px;
+        box-shadow: 0 12px 36px rgba(15,23,42,.22);
+        z-index: 40;
       }
-      input.map-title { width: 115px; }
+      .inspector.collapsed { width: 0; padding: 0; border: 0; }
+      .modal-backdrop { padding: 10px; }
+      .modal {
+        max-height: min(88dvh, 760px);
+        padding: 14px;
+        border-radius: 12px;
+        gap: 12px;
+      }
+      .modal .input-row { flex-wrap: wrap; }
+      .modal .input-row > * { min-width: 0; }
+      .floating-help { left: 10px; bottom: 10px; }
+    }
+    @media (max-width: 420px) {
+      .logo span { display: none; }
+      .logo { padding-right: 6px; }
+      .brand-group { gap: 5px; }
+      .tool-group select { max-width: 170px; }
+      #btnExportMenu { white-space: nowrap; }
     }
   </style>
 </head>
@@ -801,8 +848,15 @@
     }
 
     function persistStore() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
-      document.getElementById("saveStatus").textContent = "✓ Tersimpan";
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+        document.getElementById("saveStatus").textContent = "✓ Tersimpan";
+        return true;
+      } catch (error) {
+        console.error("Gagal menyimpan MindFlow", error);
+        document.getElementById("saveStatus").textContent = "⚠ Gagal menyimpan";
+        return false;
+      }
     }
 
     function scheduleSave() {
@@ -888,7 +942,7 @@
       if (!selectedNode) {
         emptyEl.style.display = "block";
         contentEl.style.display = "none";
-        aiSelectedInfo.innerHTML = "Node terpilih: <strong>(Belum ada — klik node di kanvas dulu)</strong>";
+        aiSelectedInfo.textContent = "Node terpilih: (Belum ada — klik node di kanvas dulu)";
         return;
       }
       emptyEl.style.display = "none";
@@ -898,7 +952,10 @@
         ? selectedNode.topic.slice(0, 18) + "…"
         : selectedNode.topic;
       document.getElementById("selectedTopicLabel").textContent = label;
-      aiSelectedInfo.innerHTML = `Node terpilih: <strong>${selectedNode.topic}</strong>`;
+      aiSelectedInfo.replaceChildren(document.createTextNode("Node terpilih: "));
+      const selectedStrong = document.createElement("strong");
+      selectedStrong.textContent = selectedNode.topic;
+      aiSelectedInfo.appendChild(selectedStrong);
 
       const currentIcons = selectedNode.icons || [];
       document.querySelectorAll(".emoji-btn").forEach(btn => {
@@ -965,8 +1022,10 @@
     });
 
     document.getElementById("btnNewMap").addEventListener("click", async () => {
-      const title = prompt("Nama mindmap baru:", "Ide Baru") || "Ide Baru";
-      const newId = "map-" + Date.now();
+      const enteredTitle = prompt("Nama mindmap baru:", "Ide Baru");
+      if (enteredTitle === null) return;
+      const title = enteredTitle.trim() || "Ide Baru";
+      const newId = "map-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
       const newMap = {
         id: newId,
         title,
@@ -1113,7 +1172,17 @@
 
     document.getElementById("btnSaveLink").addEventListener("click", () => {
       const val = document.getElementById("linkInput").value.trim();
-      updateSelectedNode({ hyperLink: val || undefined });
+      if (!val) {
+        updateSelectedNode({ hyperLink: undefined });
+        return;
+      }
+      try {
+        const parsedUrl = new URL(val);
+        if (!["http:", "https:"].includes(parsedUrl.protocol)) throw new Error("Protokol tidak diizinkan");
+        updateSelectedNode({ hyperLink: parsedUrl.href });
+      } catch {
+        alert("Masukkan URL yang valid dengan awalan http:// atau https://.");
+      }
     });
 
     // --- 8. Integrasi Gemini AI ---
@@ -1176,21 +1245,37 @@
       const model = geminiModelSelect.value;
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
-      const res = await fetch(url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey
-        },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: promptText }] }],
-          generationConfig: {
-            responseMimeType: "application/json"
-          }
-        })
-      });
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 60000);
+      let res;
+      try {
+        res = await fetch(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey
+          },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: promptText }] }],
+            generationConfig: {
+              responseMimeType: "application/json"
+            }
+          }),
+          signal: controller.signal
+        });
+      } catch (error) {
+        if (error.name === "AbortError") throw new Error("Permintaan Gemini melewati batas 60 detik. Coba lagi.");
+        throw new Error("Tidak dapat terhubung ke Gemini. Periksa koneksi internet.");
+      } finally {
+        clearTimeout(timeoutId);
+      }
 
-      const json = await res.json();
+      let json;
+      try {
+        json = await res.json();
+      } catch {
+        throw new Error("Respons Gemini tidak dapat dibaca. Coba lagi.");
+      }
       if (!res.ok) {
         throw new Error(json?.error?.message || `Error HTTP ${res.status}`);
       }
@@ -1299,8 +1384,15 @@ Aturan: Teks di "topic" harus singkat, padat, dan jelas (maks 6-8 kata per node)
 
       const currentData = mind.getData();
       const found = findNodePath(currentData.nodeData, selectedNode.id);
-      const contextPath = found ? found.path.join(" -> ") : selectedNode.topic;
-      const existingKids = (found?.node?.children || []).map(c => c.topic).join(", ");
+      if (!found) {
+        setAiStatus("error", "Node tidak lagi ditemukan di mindmap. Pilih kembali node tersebut.");
+        expandBtnSidebar.disabled = false;
+        expandBtnModal.disabled = false;
+        expandBtnSidebar.textContent = origText;
+        return;
+      }
+      const contextPath = found.path.join(" -> ");
+      const existingKids = (found.node.children || []).map(c => c.topic).join(", ");
 
       const prompt = `Kamu adalah asisten brainstorming mindmap.
 Konteks hierarki topik saat ini: "${contextPath}"
@@ -1369,7 +1461,7 @@ Gunakan bahasa Indonesia yang singkat dan jelas.`;
       a.href = url;
       a.download = filename;
       a.click();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
     const btnExportMenu = document.getElementById("btnExportMenu");
@@ -1404,21 +1496,48 @@ Gunakan bahasa Indonesia yang singkat dan jelas.`;
     document.getElementById("importFileInput").addEventListener("change", (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
+      if (file.size > 10 * 1024 * 1024) {
+        alert("Ukuran file terlalu besar. Maksimal 10 MB.");
+        e.target.value = "";
+        return;
+      }
       const reader = new FileReader();
       reader.onload = async (ev) => {
         try {
           const parsed = JSON.parse(ev.target.result);
-          if (!parsed.nodeData) throw new Error("Format JSON tidak valid");
+          if (!parsed || typeof parsed !== "object" || !parsed.nodeData ||
+              typeof parsed.nodeData !== "object" || typeof parsed.nodeData.topic !== "string") {
+            throw new Error("Format JSON tidak valid. Pastikan file merupakan backup MindFlow.");
+          }
+          const importedRoot = parsed.nodeData;
+          if (!importedRoot.id) importedRoot.id = "import-root-" + Date.now();
+          const validateNodes = (node, depth = 0) => {
+            if (depth > 30) throw new Error("Struktur mindmap terlalu dalam (maksimal 30 tingkat).");
+            if (!node || typeof node !== "object" || typeof node.topic !== "string") {
+              throw new Error("Struktur node pada file tidak valid.");
+            }
+            if (!node.id) node.id = "import-" + Math.random().toString(36).slice(2);
+            if (node.children !== undefined && !Array.isArray(node.children)) {
+              throw new Error("Daftar cabang pada file tidak valid.");
+            }
+            (node.children || []).forEach(child => validateNodes(child, depth + 1));
+          };
+          validateNodes(importedRoot);
           await mind.refresh(parsed);
           if (parsed.theme) mind.changeTheme(parsed.theme);
           mind.toCenter();
           scheduleSave();
         } catch (err) {
           alert("Gagal mengimpor file JSON: " + err.message);
+        } finally {
+          e.target.value = "";
         }
       };
+      reader.onerror = () => {
+        alert("File tidak dapat dibaca. Coba pilih file lain.");
+        e.target.value = "";
+      };
       reader.readAsText(file);
-      e.target.value = "";
     });
 
     const shortcutsModal = document.getElementById("shortcutsModal");
