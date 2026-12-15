@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#4f46e5" />
+  <link rel="manifest" href="/manifest.webmanifest" />
   <title>MindFlow AI — Web Mindmap ala XMind + Gemini</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/mind-elixir@6.0.3/dist/style.css" />
   <style>
     :root {
       --ui-bg: rgba(255, 255, 255, 0.92);
@@ -483,6 +484,7 @@
         <button id="btnDuplicateMap" class="btn" title="Duplikat Mindmap Ini">Duplikat</button>
         <button id="btnDeleteMap" class="btn danger" title="Hapus Mindmap Ini">Hapus</button>
         <span id="saveStatus" class="save-status">✓ Tersimpan</span>
+        <button id="btnCloudSync" class="btn" title="Masuk dan sinkronkan mindmap ke cloud">☁ Sinkronisasi</button>
       </div>
 
       <div class="tool-group">
@@ -709,8 +711,15 @@
   </div>
 
   <script type="module">
-    import MindElixir from "https://cdn.jsdelivr.net/npm/mind-elixir@6.0.3/dist/MindElixir.js";
-    import { snapdom } from "https://cdn.jsdelivr.net/npm/@zumer/snapdom/dist/snapdom.mjs";
+    import MindElixir from "mind-elixir";
+    import "mind-elixir/style";
+    import { snapdom } from "@zumer/snapdom";
+    import { readWorkspace, writeWorkspace } from "./src/core/offline-store.js";
+    import { cloudReady, supabase, getCloudUser, signInOrCreate, signOutCloud, syncWorkspace } from "./src/core/cloud-sync.js";
+
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(error => console.warn("Offline app shell belum aktif:", error)));
+    }
 
     // --- 1. Definisi Tema ---
     const THEMES = {
@@ -817,12 +826,20 @@
     const STORAGE_KEY = "mindflow_workspace_v1";
     const GEMINI_KEY_STORAGE = "mindflow_gemini_key";
 
-    function loadStore() {
+    async function loadStore() {
+      try {
+        const offline = await readWorkspace();
+        if (offline?.maps?.length) return offline;
+      } catch (e) { console.warn("IndexedDB belum tersedia, memakai penyimpanan cadangan.", e); }
+
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed?.maps?.length) return parsed;
+          if (parsed?.maps?.length) {
+            writeWorkspace(parsed).catch(error => console.warn("Migrasi ke penyimpanan offline gagal.", error));
+            return parsed;
+          }
         }
       } catch (e) { console.warn("Gagal load storage", e); }
 
@@ -840,7 +857,7 @@
       };
     }
 
-    let store = loadStore();
+    let store = await loadStore();
     let selectedNode = null;
     let saveTimer = null;
 
@@ -849,15 +866,19 @@
     }
 
     function persistStore() {
+      const snapshot = JSON.parse(JSON.stringify(store));
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
-        document.getElementById("saveStatus").textContent = "✓ Tersimpan";
-        return true;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
       } catch (error) {
-        console.error("Gagal menyimpan MindFlow", error);
-        document.getElementById("saveStatus").textContent = "⚠ Gagal menyimpan";
-        return false;
+        console.warn("Penyimpanan cadangan browser gagal.", error);
       }
+      writeWorkspace(snapshot).then(() => {
+        document.getElementById("saveStatus").textContent = "✓ Tersimpan offline";
+      }).catch(error => {
+        console.error("Gagal menyimpan MindFlow ke IndexedDB", error);
+        document.getElementById("saveStatus").textContent = "⚠ Gagal menyimpan";
+      });
+      return true;
     }
 
     function flushActiveMap() {
@@ -1507,7 +1528,86 @@ Gunakan bahasa Indonesia yang singkat dan jelas.`;
     document.getElementById("actAiExpand").addEventListener("click", expandSelectedNodeWithAI);
     document.getElementById("btnAiExpandModal").addEventListener("click", expandSelectedNodeWithAI);
 
-    // --- 9. Export, Import & Markdown Outline ---
+    // --- 9. Sinkronisasi Cloud (opsional; aplikasi tetap berjalan offline) ---
+    const cloudButton = document.getElementById("btnCloudSync");
+    let cloudUser = null;
+
+    async function refreshCloudButton() {
+      if (!cloudReady) {
+        cloudButton.textContent = "☁ Cloud belum diatur";
+        cloudButton.title = "Tambahkan konfigurasi Supabase di Vercel untuk mengaktifkan cloud sync.";
+        return;
+      }
+      try {
+        cloudUser = await getCloudUser();
+        cloudButton.textContent = cloudUser ? "☁ Sinkronkan" : "☁ Masuk Cloud";
+        cloudButton.title = cloudUser ? "Sinkronkan mindmap ke akun cloud" : "Masuk untuk mengaktifkan sinkronisasi cloud";
+      } catch (error) {
+        console.warn("Status akun cloud tidak dapat dibaca.", error);
+        cloudButton.textContent = "☁ Cloud";
+      }
+    }
+
+    async function runCloudSync() {
+      if (!cloudReady) {
+        alert("Cloud sync belum diaktifkan. Admin perlu mengisi VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY pada Environment Variables Vercel, lalu membuat tabel sesuai migration di folder supabase/migrations.");
+        return;
+      }
+      try {
+        cloudUser = await getCloudUser();
+        if (!cloudUser) {
+          const email = prompt("Masukkan email akun MindFlow:");
+          if (!email) return;
+          const password = prompt("Masukkan password (minimal 8 karakter):");
+          if (!password) return;
+          try {
+            await signInOrCreate(email.trim(), password, false);
+          } catch (signInError) {
+            if (!confirm("Tidak bisa masuk. Apakah ingin membuat akun baru dengan email ini?")) throw signInError;
+            const result = await signInOrCreate(email.trim(), password, true);
+            if (!result.session) {
+              alert("Akun berhasil didaftarkan. Periksa email untuk verifikasi, lalu masuk kembali.");
+              return;
+            }
+          }
+          cloudUser = await getCloudUser();
+        } else if (confirm("Kamu sudah masuk sebagai " + cloudUser.email + ". Keluar dari akun cloud?")) {
+          await signOutCloud();
+          cloudUser = null;
+          await refreshCloudButton();
+          return;
+        }
+
+        if (!cloudUser) return;
+        cloudButton.disabled = true;
+        cloudButton.textContent = "Menyinkronkan...";
+        flushActiveMap();
+        const merged = await syncWorkspace(store);
+        store = merged;
+        persistStore();
+        const active = getActiveMap();
+        if (active) await loadMapToCanvas(active);
+        document.getElementById("saveStatus").textContent = "✓ Cloud tersinkron";
+        await refreshCloudButton();
+      } catch (error) {
+        console.error("Cloud sync gagal", error);
+        alert("Sinkronisasi belum berhasil: " + (error?.message || "Kesalahan tidak diketahui"));
+      } finally {
+        cloudButton.disabled = false;
+        await refreshCloudButton();
+      }
+    }
+
+    cloudButton.addEventListener("click", runCloudSync);
+    if (supabase) {
+      supabase.auth.onAuthStateChange((_event, session) => {
+        cloudUser = session?.user || null;
+        cloudButton.textContent = cloudUser ? "☁ Sinkronkan" : "☁ Masuk Cloud";
+      });
+    }
+    refreshCloudButton();
+
+    // --- 10. Export, Import & Markdown Outline ---
     function nodeToMarkdown(node, depth = 0) {
       const prefix = depth === 0 ? "# " : "  ".repeat(depth - 1) + "- ";
       const icons = node.icons?.length ? node.icons.join("") + " " : "";

@@ -1,0 +1,19 @@
+{
+  "name": "mindflow",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0"
+  },
+  "dependencies": {
+    "@zumer/snapdom": "3.10.0",
+    "mind-elixir": "6.0.3",
+    "@supabase/supabase-js": "2.90.1"
+  },
+  "devDependencies": {
+    "vite": "7.2.2"
+  }
+}
