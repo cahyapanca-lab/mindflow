@@ -1,0 +1,1458 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MindFlow AI — Web Mindmap ala XMind + Gemini</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/mind-elixir@6.0.3/dist/style.css" />
+  <style>
+    :root {
+      --ui-bg: rgba(255, 255, 255, 0.92);
+      --ui-surface: #ffffff;
+      --ui-border: #e2e8f0;
+      --ui-text: #0f172a;
+      --ui-muted: #64748b;
+      --ui-hover: #f1f5f9;
+      --ui-accent: #4f46e5;
+      --ui-accent-soft: #eef2ff;
+      --canvas-bg: #f8fafc;
+    }
+
+    body.dark {
+      --ui-bg: rgba(15, 23, 42, 0.92);
+      --ui-surface: #1e293b;
+      --ui-border: #334155;
+      --ui-text: #f1f5f9;
+      --ui-muted: #94a3b8;
+      --ui-hover: #334155;
+      --ui-accent: #818cf8;
+      --ui-accent-soft: rgba(99, 102, 241, 0.18);
+      --canvas-bg: #0f172a;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      color: var(--ui-text);
+      background: var(--canvas-bg);
+    }
+
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top Toolbar */
+    .topbar {
+      position: relative;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 14px;
+      background: var(--ui-bg);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--ui-border);
+      flex-wrap: wrap;
+    }
+
+    .brand-group, .tool-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: -0.3px;
+      padding-right: 8px;
+      border-right: 1px solid var(--ui-border);
+    }
+
+    .logo-badge {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      background: linear-gradient(135deg, #6366f1, #ec4899);
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-size: 14px;
+    }
+
+    input.map-title {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--ui-text);
+      font-weight: 600;
+      font-size: 14px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      width: 155px;
+      outline: none;
+    }
+    input.map-title:hover, input.map-title:focus {
+      border-color: var(--ui-border);
+      background: var(--ui-surface);
+    }
+
+    select, button.btn {
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ui-text);
+      background: var(--ui-surface);
+      border: 1px solid var(--ui-border);
+      border-radius: 7px;
+      padding: 6px 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.15s ease;
+    }
+
+    button.btn:hover, select:hover { background: var(--ui-hover); }
+
+    button.btn.primary {
+      background: var(--ui-accent);
+      color: #fff;
+      border-color: transparent;
+    }
+    button.btn.primary:hover { opacity: 0.92; }
+
+    button.btn.ai-btn {
+      background: linear-gradient(135deg, #4f46e5, #9333ea, #ec4899);
+      color: #fff;
+      border-color: transparent;
+      font-weight: 600;
+    }
+    button.btn.ai-btn:hover { opacity: 0.92; transform: translateY(-0.5px); }
+    button.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    button.btn.danger { color: #ef4444; }
+    button.btn.active {
+      background: var(--ui-accent-soft);
+      color: var(--ui-accent);
+      border-color: var(--ui-accent);
+    }
+
+    .save-status {
+      font-size: 11.5px;
+      color: var(--ui-muted);
+      padding: 0 6px;
+    }
+
+    /* Dropdown Export */
+    .dropdown { position: relative; }
+    .dropdown-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      min-width: 175px;
+      background: var(--ui-surface);
+      border: 1px solid var(--ui-border);
+      border-radius: 10px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+      padding: 6px;
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+      z-index: 50;
+    }
+    .dropdown-menu.open { display: flex; }
+    .dropdown-item {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: none;
+      color: var(--ui-text);
+      padding: 8px 10px;
+      font-size: 12.5px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .dropdown-item:hover { background: var(--ui-hover); }
+
+    /* Workspace */
+    .workspace {
+      position: relative;
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+    }
+
+    #map { flex: 1; height: 100%; width: 100%; }
+
+    /* Right Inspector Sidebar */
+    .inspector {
+      width: 280px;
+      background: var(--ui-bg);
+      backdrop-filter: blur(12px);
+      border-left: 1px solid var(--ui-border);
+      padding: 14px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      z-index: 25;
+      transition: width 0.2s ease, padding 0.2s ease;
+    }
+    .inspector.collapsed {
+      width: 0;
+      padding: 0;
+      border-left: none;
+      overflow: hidden;
+    }
+
+    .ins-section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--ui-border);
+    }
+    .ins-section:last-child { border-bottom: none; }
+    .ins-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--ui-muted);
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--ui-muted);
+      font-size: 13px;
+      padding: 36px 12px;
+      line-height: 1.6;
+    }
+
+    .swatch-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .swatch {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      border: 1px solid rgba(0,0,0,0.15);
+      cursor: pointer;
+      transition: transform 0.1s;
+    }
+    .swatch:hover { transform: scale(1.12); }
+
+    input[type="color"] {
+      width: 26px;
+      height: 24px;
+      border: none;
+      background: none;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .emoji-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    .emoji-btn {
+      font-size: 16px;
+      padding: 5px;
+      border-radius: 6px;
+      border: 1px solid var(--ui-border);
+      background: var(--ui-surface);
+      cursor: pointer;
+    }
+    .emoji-btn:hover { background: var(--ui-hover); }
+    .emoji-btn.active {
+      border-color: var(--ui-accent);
+      background: var(--ui-accent-soft);
+    }
+
+    .input-row { display: flex; gap: 6px; }
+    .text-input, textarea.text-area {
+      flex: 1;
+      width: 100%;
+      padding: 7px 10px;
+      font-size: 13px;
+      font-family: inherit;
+      border-radius: 7px;
+      border: 1px solid var(--ui-border);
+      background: var(--ui-surface);
+      color: var(--ui-text);
+      outline: none;
+    }
+    .text-input:focus, textarea.text-area:focus { border-color: var(--ui-accent); }
+    textarea.text-area { resize: vertical; min-height: 86px; line-height: 1.5; }
+
+    .tag-list { display: flex; flex-wrap: wrap; gap: 5px; }
+    .tag-chip {
+      font-size: 11.5px;
+      padding: 3px 8px;
+      border-radius: 99px;
+      background: var(--ui-accent-soft);
+      color: var(--ui-accent);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+    }
+
+    .floating-help {
+      position: fixed;
+      left: 14px;
+      bottom: 14px;
+      z-index: 20;
+      display: flex;
+      gap: 6px;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(3px);
+      display: none;
+      place-items: center;
+      z-index: 100;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal {
+      width: 100%;
+      max-width: 540px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: var(--ui-surface);
+      color: var(--ui-text);
+      border: 1px solid var(--ui-border);
+      border-radius: 14px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.28);
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      font-size: 15.5px;
+    }
+    .shortcut-grid {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px 16px;
+      font-size: 13px;
+    }
+    kbd {
+      background: var(--ui-hover);
+      border: 1px solid var(--ui-border);
+      border-radius: 5px;
+      padding: 2px 7px;
+      font-size: 11.5px;
+      font-family: monospace;
+    }
+    pre.md-preview {
+      background: var(--canvas-bg);
+      border: 1px solid var(--ui-border);
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 12.5px;
+      overflow: auto;
+      max-height: 55vh;
+      white-space: pre-wrap;
+      line-height: 1.5;
+    }
+
+    /* AI Modal Specifics */
+    .ai-box {
+      background: var(--canvas-bg);
+      border: 1px solid var(--ui-border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .ai-note {
+      font-size: 12px;
+      color: var(--ui-muted);
+      line-height: 1.45;
+    }
+    .ai-note a { color: var(--ui-accent); text-decoration: none; font-weight: 600; }
+    .ai-note a:hover { text-decoration: underline; }
+    .ai-status {
+      font-size: 12.5px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      display: none;
+    }
+    .ai-status.info { display: block; background: var(--ui-accent-soft); color: var(--ui-accent); }
+    .ai-status.error { display: block; background: rgba(239, 68, 68, 0.14); color: #ef4444; }
+
+    @media (max-width: 768px) {
+      .inspector {
+        position: absolute;
+        right: 0; top: 0; bottom: 0;
+        box-shadow: -8px 0 24px rgba(0,0,0,0.15);
+      }
+      input.map-title { width: 115px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- Top Toolbar -->
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="logo">
+          <div class="logo-badge">✦</div>
+          <span>MindFlow</span>
+        </div>
+
+        <select id="mapSelector" title="Pilih Dokumen Mindmap"></select>
+        <input id="mapTitleInput" class="map-title" type="text" placeholder="Judul Mindmap..." />
+        <button id="btnNewMap" class="btn" title="Buat Mindmap Baru">+ Baru</button>
+        <button id="btnDeleteMap" class="btn danger" title="Hapus Mindmap Ini">Hapus</button>
+        <span id="saveStatus" class="save-status">✓ Tersimpan</span>
+      </div>
+
+      <div class="tool-group">
+        <button id="btnOpenAI" class="btn ai-btn">✨ AI Gemini</button>
+
+        <select id="layoutSelect" title="Struktur Layout">
+          <option value="side">Layout: Mind Map (2 Sisi)</option>
+          <option value="right">Layout: Logic Kanan</option>
+          <option value="left">Layout: Logic Kiri</option>
+          <option value="down">Layout: Org Chart (Bawah)</option>
+        </select>
+
+        <select id="themeSelect" title="Tema Warna">
+          <option value="light">Tema: XMind Light</option>
+          <option value="dark">Tema: Midnight Dark</option>
+          <option value="ocean">Tema: Ocean Breeze</option>
+          <option value="warm">Tema: Warm Paper</option>
+        </select>
+
+        <button id="btnCenter" class="btn" title="Pusatkan Peta (F1)">⌖ Tengah</button>
+        <button id="btnFit" class="btn" title="Sesuaikan Layar">⛶ Fit</button>
+        <button id="btnOutline" class="btn" title="Lihat Outline Markdown">☰ Outline</button>
+
+        <div class="dropdown">
+          <button id="btnExportMenu" class="btn primary">⬇ Export / Import</button>
+          <div id="exportDropdown" class="dropdown-menu">
+            <button class="dropdown-item" data-action="png">🖼️ Download PNG (HD)</button>
+            <button class="dropdown-item" data-action="svg">📐 Download SVG</button>
+            <button class="dropdown-item" data-action="md">📝 Download Markdown</button>
+            <button class="dropdown-item" data-action="json">💾 Backup JSON</button>
+            <button class="dropdown-item" data-action="import">📂 Import File JSON</button>
+          </div>
+        </div>
+        <input id="importFileInput" type="file" accept=".json" hidden />
+
+        <button id="btnToggleInspector" class="btn active" title="Buka/Tutup Panel Gaya">🎨 Gaya</button>
+      </div>
+    </header>
+
+    <!-- Workspace -->
+    <main class="workspace">
+      <div id="map"></div>
+
+      <!-- Right Inspector Sidebar -->
+      <aside id="inspector" class="inspector">
+        <div id="inspectorEmpty" class="empty-state">
+          <strong>Pilih satu node</strong> di kanvas untuk mengubah warna, teks, ikon, atau klik <strong>✨ AI Gemini</strong> untuk membuat mindmap otomatis!<br><br>
+          Tip: <strong>Tab</strong> = anak cabang, <strong>Enter</strong> = sejajar, <strong>Klik Kanan</strong> = Link & Summary.
+        </div>
+
+        <div id="inspectorContent" style="display:none; flex-direction:column; gap:14px;">
+          <div class="ins-section">
+            <div class="ins-title">Aksi Node (<span id="selectedTopicLabel"></span>)</div>
+            <div class="swatch-row">
+              <button id="actAddChild" class="btn">+ Anak</button>
+              <button id="actAddSibling" class="btn">+ Sejajar</button>
+              <button id="actRemoveNode" class="btn danger">Hapus</button>
+            </div>
+            <button id="actAiExpand" class="btn ai-btn" style="justify-content:center; margin-top:4px;">
+              ✨ Kembangkan Node Ini (AI)
+            </button>
+          </div>
+
+          <div class="ins-section">
+            <div class="ins-title">Warna Latar Node</div>
+            <div class="swatch-row" id="bgSwatches">
+              <div class="swatch" data-bg="#eef2ff" style="background:#eef2ff"></div>
+              <div class="swatch" data-bg="#fef3c7" style="background:#fef3c7"></div>
+              <div class="swatch" data-bg="#dcfce7" style="background:#dcfce7"></div>
+              <div class="swatch" data-bg="#fee2e2" style="background:#fee2e2"></div>
+              <div class="swatch" data-bg="#fae8ff" style="background:#fae8ff"></div>
+              <div class="swatch" data-bg="#4f46e5" style="background:#4f46e5"></div>
+              <div class="swatch" data-bg="#0f172a" style="background:#0f172a"></div>
+              <input type="color" id="bgColorPicker" title="Pilih Warna Bebas" />
+              <button id="btnResetBg" class="btn" style="padding:3px 7px; font-size:11px;">Reset</button>
+            </div>
+          </div>
+
+          <div class="ins-section">
+            <div class="ins-title">Warna & Ukuran Teks</div>
+            <div class="swatch-row" id="textSwatches">
+              <div class="swatch" data-color="#0f172a" style="background:#0f172a"></div>
+              <div class="swatch" data-color="#ffffff" style="background:#ffffff"></div>
+              <div class="swatch" data-color="#4f46e5" style="background:#4f46e5"></div>
+              <div class="swatch" data-color="#dc2626" style="background:#dc2626"></div>
+              <div class="swatch" data-color="#059669" style="background:#059669"></div>
+              <input type="color" id="textColorPicker" title="Pilih Warna Teks" />
+            </div>
+            <div class="swatch-row" style="margin-top:4px;">
+              <button class="btn font-size-btn" data-size="14px">S</button>
+              <button class="btn font-size-btn" data-size="16px">M</button>
+              <button class="btn font-size-btn" data-size="20px">L</button>
+              <button class="btn font-size-btn" data-size="26px">XL</button>
+              <button id="btnBoldToggle" class="btn"><strong>B</strong></button>
+            </div>
+          </div>
+
+          <div class="ins-section">
+            <div class="ins-title">Ikon / Status</div>
+            <div class="emoji-grid" id="emojiGrid">
+              <button class="emoji-btn" data-emoji="🔥">🔥</button>
+              <button class="emoji-btn" data-emoji="⭐">⭐</button>
+              <button class="emoji-btn" data-emoji="✅">✅</button>
+              <button class="emoji-btn" data-emoji="⚠️">⚠️</button>
+              <button class="emoji-btn" data-emoji="💡">💡</button>
+              <button class="emoji-btn" data-emoji="📌">📌</button>
+              <button class="emoji-btn" data-emoji="🚀">🚀</button>
+              <button class="emoji-btn" data-emoji="❓">❓</button>
+            </div>
+          </div>
+
+          <div class="ins-section">
+            <div class="ins-title">Tags / Label</div>
+            <div class="input-row">
+              <input id="tagInput" class="text-input" type="text" placeholder="Ketik tag lalu Enter..." />
+              <button id="btnAddTag" class="btn">+</button>
+            </div>
+            <div id="tagList" class="tag-list"></div>
+          </div>
+
+          <div class="ins-section">
+            <div class="ins-title">Hyperlink (URL)</div>
+            <div class="input-row">
+              <input id="linkInput" class="text-input" type="url" placeholder="https://..." />
+              <button id="btnSaveLink" class="btn">Simpan</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <div class="floating-help">
+      <button id="btnShowShortcuts" class="btn">⌨️ Shortcuts</button>
+    </div>
+  </div>
+
+  <!-- Modal AI Gemini -->
+  <div id="aiModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <span>✨ Asisten Mindmap Gemini AI</span>
+        <button class="btn close-modal">✕</button>
+      </div>
+
+      <!-- API Key Config -->
+      <div class="ai-box">
+        <div class="ins-title">1. Pengaturan Gemini API Key (Gratis)</div>
+        <div class="input-row">
+          <input id="geminiKeyInput" class="text-input" type="password" placeholder="Tempel API Key dari Google AI Studio..." />
+          <button id="btnToggleKeyVis" class="btn" title="Lihat/Sembunyikan">👁️</button>
+          <select id="geminiModelSelect" title="Pilih Model Gemini">
+            <option value="gemini-3.8-flash">Gemini 3.8 Flash (Cerdas)</option>
+            <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (Cepat)</option>
+          </select>
+        </div>
+        <p class="ai-note">
+          Belum punya key? Ambil gratis tanpa kartu kredit di
+          <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a>.
+          Key disimpan lokal hanya di browser kamu, aman meski web di-host di GitHub.
+        </p>
+      </div>
+
+      <!-- Generate New Mindmap -->
+      <div class="ai-box">
+        <div class="ins-title">2. Buat Mindmap Baru dari Topik atau Teks</div>
+        <textarea id="aiPromptInput" class="text-area" placeholder="Contoh: Rencana belajar bahasa Inggris dari nol sampai fasih dalam 6 bulan... (atau paste catatan kuliah/artikel di sini)"></textarea>
+        <div class="input-row" style="justify-content: space-between; align-items: center;">
+          <select id="aiDepthSelect">
+            <option value="ringkas">Gaya: Ringkas & Padat</option>
+            <option value="mendalam" selected>Gaya: Detail & Mendalam (3 Level)</option>
+            <option value="action">Gaya: Action Plan / Langkah Kerja</option>
+          </select>
+          <button id="btnAiGenerate" class="btn ai-btn">✨ Generate Mindmap Baru</button>
+        </div>
+      </div>
+
+      <!-- Expand Selected Node -->
+      <div class="ai-box">
+        <div class="ins-title">3. Atau Kembangkan Cabang yang Sedang Dipilih</div>
+        <div class="input-row" style="justify-content: space-between; align-items: center;">
+          <span id="aiSelectedInfo" class="ai-note">Node terpilih: <strong>(Belum ada)</strong></span>
+          <button id="btnAiExpandModal" class="btn primary">🌿 Tambah Ide ke Node Ini</button>
+        </div>
+      </div>
+
+      <div id="aiStatusBox" class="ai-status"></div>
+    </div>
+  </div>
+
+  <!-- Modal Shortcuts -->
+  <div id="shortcutsModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <span>⌨️ Panduan Shortcut (ala XMind)</span>
+        <button class="btn close-modal">✕</button>
+      </div>
+      <div class="shortcut-grid">
+        <span>Tambah Child Node (Anak)</span><kbd>Tab</kbd>
+        <span>Tambah Sibling Node (Sejajar)</span><kbd>Enter</kbd>
+        <span>Edit Teks Node</span><kbd>F2 / Double Click</kbd>
+        <span>Pusatkan Mindmap</span><kbd>F1</kbd>
+        <span>Undo / Redo</span><kbd>Ctrl+Z / Ctrl+Y</kbd>
+        <span>Copy / Cut / Paste Node</span><kbd>Ctrl+C / X / V</kbd>
+        <span>Hapus Node / Garis Link</span><kbd>Delete / Backspace</kbd>
+        <span>Zoom In / Out / Reset</span><kbd>Ctrl + / - / 0</kbd>
+        <span>Hubungkan Cabang / Summary</span><kbd>Klik Kanan Node</kbd>
+        <span>Geser Kanvas</span><kbd>Drag Klik Kanan / Scroll</kbd>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Outline Markdown -->
+  <div id="outlineModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <span>☰ Outline Markdown</span>
+        <div style="display:flex; gap:6px;">
+          <button id="btnCopyMd" class="btn primary">Salin Teks</button>
+          <button class="btn close-modal">✕</button>
+        </div>
+      </div>
+      <pre id="mdPreview" class="md-preview"></pre>
+    </div>
+  </div>
+
+  <script type="module">
+    import MindElixir from "https://cdn.jsdelivr.net/npm/mind-elixir@6.0.3/dist/MindElixir.js";
+    import { snapdom } from "https://cdn.jsdelivr.net/npm/@zumer/snapdom/dist/snapdom.mjs";
+
+    // --- 1. Definisi Tema ---
+    const THEMES = {
+      light: {
+        name: "XMind Light",
+        type: "light",
+        palette: ["#4f46e5", "#ec4899", "#0ea5e9", "#10b981", "#f59e0b", "#8b5cf6", "#ef4444"],
+        cssVar: {
+          "--main-color": "#0f172a",
+          "--main-bgcolor": "#ffffff",
+          "--color": "#334155",
+          "--bgcolor": "#f8fafc",
+          "--panel-color": "#0f172a",
+          "--panel-bgcolor": "#ffffff",
+          "--panel-border-color": "#e2e8f0",
+          "--map-padding": "60px"
+        }
+      },
+      dark: {
+        name: "Midnight Dark",
+        type: "dark",
+        palette: ["#818cf8", "#f472b6", "#38bdf8", "#34d399", "#fbbf24", "#a78bfa", "#fb7185"],
+        cssVar: {
+          "--main-color": "#f8fafc",
+          "--main-bgcolor": "#1e293b",
+          "--color": "#cbd5e1",
+          "--bgcolor": "#0f172a",
+          "--panel-color": "#f8fafc",
+          "--panel-bgcolor": "#1e293b",
+          "--panel-border-color": "#334155",
+          "--map-padding": "60px"
+        }
+      },
+      ocean: {
+        name: "Ocean Breeze",
+        type: "light",
+        palette: ["#0284c7", "#0d9488", "#2563eb", "#0891b2", "#4f46e5", "#059669"],
+        cssVar: {
+          "--main-color": "#0c4a6e",
+          "--main-bgcolor": "#ffffff",
+          "--color": "#1e3a5f",
+          "--bgcolor": "#f0f9ff",
+          "--panel-color": "#0c4a6e",
+          "--panel-bgcolor": "#ffffff",
+          "--panel-border-color": "#bae6fd",
+          "--map-padding": "60px"
+        }
+      },
+      warm: {
+        name: "Warm Paper",
+        type: "light",
+        palette: ["#b45309", "#be123c", "#0f766e", "#6d28d9", "#1d4ed8", "#15803d"],
+        cssVar: {
+          "--main-color": "#292524",
+          "--main-bgcolor": "#fffbeb",
+          "--color": "#44403c",
+          "--bgcolor": "#fdfbf7",
+          "--panel-color": "#292524",
+          "--panel-bgcolor": "#ffffff",
+          "--panel-border-color": "#e7e5e4",
+          "--map-padding": "60px"
+        }
+      }
+    };
+
+    // --- 2. Data Contoh Awal ---
+    function createSampleData() {
+      return {
+        nodeData: {
+          id: "root-demo",
+          topic: "Proyek Website Impian 🚀",
+          root: true,
+          style: { fontSize: "20px", fontWeight: "bold", background: "#4f46e5", color: "#ffffff" },
+          children: [
+            {
+              id: "n-1",
+              topic: "1. Perencanaan",
+              direction: 0,
+              icons: ["💡"],
+              tags: ["Fase Awal"],
+              children: [
+                { id: "n-1a", topic: "Tentukan Tujuan & Target User" },
+                { id: "n-1b", topic: "Klik ✨ AI Gemini untuk Generate Otomatis", icons: ["⭐"] }
+              ]
+            },
+            {
+              id: "n-2",
+              topic: "2. Fitur Utama",
+              direction: 1,
+              icons: ["🔥"],
+              tags: ["Prioritas"],
+              children: [
+                { id: "n-2a", topic: "Tekan Tab untuk Anak Cabang" },
+                { id: "n-2b", topic: "Tekan Enter untuk Cabang Sejajar" },
+                { id: "n-2c", topic: "Klik node → ✨ Kembangkan dengan AI", icons: ["✅"] }
+              ]
+            }
+          ]
+        }
+      };
+    }
+
+    // --- 3. Penyimpanan Multi-Map ---
+    const STORAGE_KEY = "mindflow_workspace_v1";
+    const GEMINI_KEY_STORAGE = "mindflow_gemini_key";
+
+    function loadStore() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.maps?.length) return parsed;
+        }
+      } catch (e) { console.warn("Gagal load storage", e); }
+
+      const initialId = "map-" + Date.now();
+      return {
+        activeId: initialId,
+        maps: [{
+          id: initialId,
+          title: "Proyek Website Impian",
+          layout: "side",
+          themeKey: "light",
+          updatedAt: Date.now(),
+          data: createSampleData()
+        }]
+      };
+    }
+
+    let store = loadStore();
+    let selectedNode = null;
+    let saveTimer = null;
+
+    function getActiveMap() {
+      return store.maps.find(m => m.id === store.activeId) || store.maps[0];
+    }
+
+    function persistStore() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+      document.getElementById("saveStatus").textContent = "✓ Tersimpan";
+    }
+
+    function scheduleSave() {
+      document.getElementById("saveStatus").textContent = "Menyimpan...";
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => {
+        const active = getActiveMap();
+        if (active && mind) {
+          active.data = mind.getData();
+          active.updatedAt = Date.now();
+          persistStore();
+        }
+      }, 300);
+    }
+
+    // --- 4. Inisialisasi MindElixir ---
+    const activeMap = getActiveMap();
+    const mind = new MindElixir({
+      el: "#map",
+      direction: MindElixir.SIDE,
+      draggable: true,
+      contextMenu: true,
+      toolBar: true,
+      keypress: true,
+      allowUndo: true,
+      locale: "en",
+      theme: THEMES[activeMap.themeKey] || THEMES.light
+    });
+
+    function getTopicEl(id) {
+      return typeof mind.findEl === "function" ? mind.findEl(id) : MindElixir.E(id);
+    }
+
+    function applyLayout(layout) {
+      if (layout === "left") mind.initLeft();
+      else if (layout === "right") mind.initRight();
+      else if (layout === "down") mind.initDown();
+      else mind.initSide();
+    }
+
+    function applyTheme(themeKey) {
+      const themeObj = THEMES[themeKey] || THEMES.light;
+      mind.changeTheme(themeObj);
+      document.body.classList.toggle("dark", themeKey === "dark");
+    }
+
+    async function loadMapToCanvas(mapObj) {
+      selectedNode = null;
+      renderInspector();
+      await mind.init(mapObj.data);
+      applyTheme(mapObj.themeKey || "light");
+      applyLayout(mapObj.layout || "side");
+      mind.toCenter();
+      syncTopBarUI();
+    }
+
+    // --- 5. Sinkronisasi UI TopBar & Inspector ---
+    const mapSelector = document.getElementById("mapSelector");
+    const mapTitleInput = document.getElementById("mapTitleInput");
+    const layoutSelect = document.getElementById("layoutSelect");
+    const themeSelect = document.getElementById("themeSelect");
+
+    function syncTopBarUI() {
+      const current = getActiveMap();
+      mapSelector.innerHTML = "";
+      store.maps.forEach(m => {
+        const opt = document.createElement("option");
+        opt.value = m.id;
+        opt.textContent = m.title || "Tanpa Judul";
+        if (m.id === current.id) opt.selected = true;
+        mapSelector.appendChild(opt);
+      });
+      mapTitleInput.value = current.title || "";
+      layoutSelect.value = current.layout || "side";
+      themeSelect.value = current.themeKey || "light";
+    }
+
+    function renderInspector() {
+      const emptyEl = document.getElementById("inspectorEmpty");
+      const contentEl = document.getElementById("inspectorContent");
+      const aiSelectedInfo = document.getElementById("aiSelectedInfo");
+
+      if (!selectedNode) {
+        emptyEl.style.display = "block";
+        contentEl.style.display = "none";
+        aiSelectedInfo.innerHTML = "Node terpilih: <strong>(Belum ada — klik node di kanvas dulu)</strong>";
+        return;
+      }
+      emptyEl.style.display = "none";
+      contentEl.style.display = "flex";
+
+      const label = selectedNode.topic.length > 18
+        ? selectedNode.topic.slice(0, 18) + "…"
+        : selectedNode.topic;
+      document.getElementById("selectedTopicLabel").textContent = label;
+      aiSelectedInfo.innerHTML = `Node terpilih: <strong>${selectedNode.topic}</strong>`;
+
+      const currentIcons = selectedNode.icons || [];
+      document.querySelectorAll(".emoji-btn").forEach(btn => {
+        btn.classList.toggle("active", currentIcons.includes(btn.dataset.emoji));
+      });
+
+      const isBold = selectedNode.style?.fontWeight === "bold";
+      document.getElementById("btnBoldToggle").classList.toggle("active", isBold);
+
+      const tagList = document.getElementById("tagList");
+      tagList.innerHTML = "";
+      (selectedNode.tags || []).forEach((tag, idx) => {
+        const chip = document.createElement("span");
+        chip.className = "tag-chip";
+        chip.textContent = `${tag} ×`;
+        chip.onclick = async () => {
+          const nextTags = (selectedNode.tags || []).filter((_, i) => i !== idx);
+          await updateSelectedNode({ tags: nextTags });
+          renderInspector();
+        };
+        tagList.appendChild(chip);
+      });
+
+      document.getElementById("linkInput").value = selectedNode.hyperLink || "";
+    }
+
+    async function updateSelectedNode(patch) {
+      if (!selectedNode) return;
+      const el = getTopicEl(selectedNode.id);
+      if (!el) return;
+      await mind.reshapeNode(el, patch);
+      Object.assign(selectedNode, patch);
+      scheduleSave();
+    }
+
+    // --- 6. Event Listeners MindElixir ---
+    mind.bus.addListener("operation", () => scheduleSave());
+
+    mind.bus.addListener("selectNodes", (nodes) => {
+      selectedNode = nodes && nodes.length > 0 ? nodes[nodes.length - 1] : null;
+      renderInspector();
+    });
+
+    mind.bus.addListener("unselectNodes", (nodes) => {
+      if (selectedNode && nodes && nodes.some(n => n.id === selectedNode.id)) {
+        selectedNode = null;
+        renderInspector();
+      }
+    });
+
+    // --- 7. Event Listeners UI ---
+    mapSelector.addEventListener("change", async (e) => {
+      store.activeId = e.target.value;
+      persistStore();
+      await loadMapToCanvas(getActiveMap());
+    });
+
+    mapTitleInput.addEventListener("input", (e) => {
+      const active = getActiveMap();
+      active.title = e.target.value;
+      const selectedOpt = mapSelector.querySelector(`option[value="${active.id}"]`);
+      if (selectedOpt) selectedOpt.textContent = active.title || "Tanpa Judul";
+      scheduleSave();
+    });
+
+    document.getElementById("btnNewMap").addEventListener("click", async () => {
+      const title = prompt("Nama mindmap baru:", "Ide Baru") || "Ide Baru";
+      const newId = "map-" + Date.now();
+      const newMap = {
+        id: newId,
+        title,
+        layout: "side",
+        themeKey: getActiveMap().themeKey || "light",
+        updatedAt: Date.now(),
+        data: MindElixir.new(title)
+      };
+      store.maps.unshift(newMap);
+      store.activeId = newId;
+      persistStore();
+      await loadMapToCanvas(newMap);
+    });
+
+    document.getElementById("btnDeleteMap").addEventListener("click", async () => {
+      if (store.maps.length <= 1) {
+        alert("Minimal harus ada 1 dokumen mindmap.");
+        return;
+      }
+      const active = getActiveMap();
+      if (!confirm(`Hapus mindmap "${active.title}"?`)) return;
+      store.maps = store.maps.filter(m => m.id !== active.id);
+      store.activeId = store.maps[0].id;
+      persistStore();
+      await loadMapToCanvas(getActiveMap());
+    });
+
+    layoutSelect.addEventListener("change", (e) => {
+      const val = e.target.value;
+      getActiveMap().layout = val;
+      applyLayout(val);
+      scheduleSave();
+    });
+
+    themeSelect.addEventListener("change", (e) => {
+      const val = e.target.value;
+      getActiveMap().themeKey = val;
+      applyTheme(val);
+      scheduleSave();
+    });
+
+    document.getElementById("btnCenter").addEventListener("click", () => mind.toCenter());
+    document.getElementById("btnFit").addEventListener("click", () => mind.scaleFit());
+
+    const inspector = document.getElementById("inspector");
+    const btnToggleInspector = document.getElementById("btnToggleInspector");
+    btnToggleInspector.addEventListener("click", () => {
+      inspector.classList.toggle("collapsed");
+      btnToggleInspector.classList.toggle("active", !inspector.classList.contains("collapsed"));
+    });
+
+    document.getElementById("actAddChild").addEventListener("click", async () => {
+      if (!selectedNode) return;
+      const el = getTopicEl(selectedNode.id);
+      if (el) await mind.addChild(el);
+    });
+
+    document.getElementById("actAddSibling").addEventListener("click", async () => {
+      if (!selectedNode || selectedNode.root) return;
+      const el = getTopicEl(selectedNode.id);
+      if (el) await mind.insertSibling("after", el);
+    });
+
+    document.getElementById("actRemoveNode").addEventListener("click", async () => {
+      if (!selectedNode || selectedNode.root) return;
+      const el = getTopicEl(selectedNode.id);
+      if (el) {
+        await mind.removeNodes([el]);
+        selectedNode = null;
+        renderInspector();
+      }
+    });
+
+    document.querySelectorAll("#bgSwatches .swatch").forEach(sw => {
+      sw.addEventListener("click", () => {
+        const nextStyle = { ...(selectedNode?.style || {}), background: sw.dataset.bg };
+        updateSelectedNode({ style: nextStyle });
+      });
+    });
+
+    document.getElementById("bgColorPicker").addEventListener("input", (e) => {
+      const nextStyle = { ...(selectedNode?.style || {}), background: e.target.value };
+      updateSelectedNode({ style: nextStyle });
+    });
+
+    document.getElementById("btnResetBg").addEventListener("click", () => {
+      const nextStyle = { ...(selectedNode?.style || {}) };
+      delete nextStyle.background;
+      delete nextStyle.color;
+      updateSelectedNode({ style: nextStyle });
+    });
+
+    document.querySelectorAll("#textSwatches .swatch").forEach(sw => {
+      sw.addEventListener("click", () => {
+        const nextStyle = { ...(selectedNode?.style || {}), color: sw.dataset.color };
+        updateSelectedNode({ style: nextStyle });
+      });
+    });
+
+    document.getElementById("textColorPicker").addEventListener("input", (e) => {
+      const nextStyle = { ...(selectedNode?.style || {}), color: e.target.value };
+      updateSelectedNode({ style: nextStyle });
+    });
+
+    document.querySelectorAll(".font-size-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const nextStyle = { ...(selectedNode?.style || {}), fontSize: btn.dataset.size };
+        updateSelectedNode({ style: nextStyle });
+      });
+    });
+
+    document.getElementById("btnBoldToggle").addEventListener("click", () => {
+      const isBold = selectedNode?.style?.fontWeight === "bold";
+      const nextStyle = { ...(selectedNode?.style || {}), fontWeight: isBold ? "normal" : "bold" };
+      updateSelectedNode({ style: nextStyle }).then(renderInspector);
+    });
+
+    document.querySelectorAll(".emoji-btn").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        if (!selectedNode) return;
+        const emoji = btn.dataset.emoji;
+        const current = selectedNode.icons || [];
+        const nextIcons = current.includes(emoji)
+          ? current.filter(i => i !== emoji)
+          : [...current, emoji];
+        await updateSelectedNode({ icons: nextIcons });
+        renderInspector();
+      });
+    });
+
+    async function addTagFromInput() {
+      const input = document.getElementById("tagInput");
+      const val = input.value.trim();
+      if (!val || !selectedNode) return;
+      const nextTags = [...(selectedNode.tags || []), val];
+      input.value = "";
+      await updateSelectedNode({ tags: nextTags });
+      renderInspector();
+    }
+    document.getElementById("btnAddTag").addEventListener("click", addTagFromInput);
+    document.getElementById("tagInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") addTagFromInput();
+    });
+
+    document.getElementById("btnSaveLink").addEventListener("click", () => {
+      const val = document.getElementById("linkInput").value.trim();
+      updateSelectedNode({ hyperLink: val || undefined });
+    });
+
+    // --- 8. Integrasi Gemini AI ---
+    const aiModal = document.getElementById("aiModal");
+    const geminiKeyInput = document.getElementById("geminiKeyInput");
+    const geminiModelSelect = document.getElementById("geminiModelSelect");
+    const aiStatusBox = document.getElementById("aiStatusBox");
+
+    geminiKeyInput.value = localStorage.getItem(GEMINI_KEY_STORAGE) || "";
+    geminiKeyInput.addEventListener("input", () => {
+      localStorage.setItem(GEMINI_KEY_STORAGE, geminiKeyInput.value.trim());
+    });
+
+    document.getElementById("btnToggleKeyVis").addEventListener("click", () => {
+      geminiKeyInput.type = geminiKeyInput.type === "password" ? "text" : "password";
+    });
+
+    function setAiStatus(type, msg) {
+      aiStatusBox.className = "ai-status " + type;
+      aiStatusBox.textContent = msg;
+      if (!type) aiStatusBox.style.display = "none";
+      else aiStatusBox.style.display = "block";
+    }
+
+    function genId() {
+      return "ai-" + Math.random().toString(36).slice(2, 9) + "-" + Date.now().toString(36);
+    }
+
+    function sanitizeAiTree(rawNode, isRoot = false, topIdx = 0) {
+      const clean = {
+        id: genId(),
+        topic: String(rawNode?.topic || "Cabang").trim()
+      };
+      if (isRoot) {
+        clean.root = true;
+        clean.style = { fontSize: "20px", fontWeight: "bold", background: "#4f46e5", color: "#ffffff" };
+      }
+      if (!isRoot && topIdx !== null) {
+        clean.direction = topIdx % 2;
+      }
+      if (Array.isArray(rawNode?.icons) && rawNode.icons.length > 0) {
+        clean.icons = [String(rawNode.icons[0])];
+      }
+      if (Array.isArray(rawNode?.tags) && rawNode.tags.length > 0) {
+        clean.tags = rawNode.tags.slice(0, 2).map(String);
+      }
+      if (Array.isArray(rawNode?.children) && rawNode.children.length > 0) {
+        clean.children = rawNode.children.map((ch, idx) =>
+          sanitizeAiTree(ch, false, isRoot ? idx : null)
+        );
+      }
+      return clean;
+    }
+
+    async function callGeminiJSON(promptText) {
+      const apiKey = geminiKeyInput.value.trim();
+      if (!apiKey) {
+        throw new Error("Masukkan Gemini API Key terlebih dahulu di kotak bagian atas.");
+      }
+      const model = geminiModelSelect.value;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey
+        },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: promptText }] }],
+          generationConfig: {
+            responseMimeType: "application/json"
+          }
+        })
+      });
+
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error?.message || `Error HTTP ${res.status}`);
+      }
+
+      const textOut = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!textOut) throw new Error("Gemini tidak mengembalikan teks.");
+
+      const cleaned = textOut.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+      return JSON.parse(cleaned);
+    }
+
+    // Mode 1: Generate Full Mindmap
+    document.getElementById("btnAiGenerate").addEventListener("click", async () => {
+      const topic = document.getElementById("aiPromptInput").value.trim();
+      if (!topic) {
+        setAiStatus("error", "Tuliskan topik atau catatan yang ingin dijadikan mindmap.");
+        return;
+      }
+      const styleMode = document.getElementById("aiDepthSelect").value;
+      const btn = document.getElementById("btnAiGenerate");
+      btn.disabled = true;
+      setAiStatus("info", "✨ Gemini sedang berpikir & menyusun mindmap...");
+
+      const prompt = `Kamu adalah asisten pembuat mindmap profesional setara XMind.
+Buatlah struktur mindmap berbahasa Indonesia berdasarkan input berikut:
+"""
+${topic}
+"""
+Gaya penyusunan: ${styleMode === "ringkas" ? "Ringkas (4 cabang utama, masing-masing 2-3 anak cabang)" : styleMode === "action" ? "Langkah kerja praktis / Action Plan yang runtut dan aplikatif" : "Mendalam & terstruktur (4-6 cabang utama, masing-masing punya 2-4 sub-cabang dan detail)"}.
+
+Kembalikan HANYA JSON valid dengan format persis seperti ini:
+{
+  "topic": "Judul Utama Mindmap",
+  "icons": ["🚀"],
+  "children": [
+    {
+      "topic": "Cabang Utama 1",
+      "icons": ["💡"],
+      "tags": ["opsional 1 kata"],
+      "children": [
+        { "topic": "Sub-topik 1.1", "children": [{ "topic": "Detail 1.1.1" }] }
+      ]
+    }
+  ]
+}
+Aturan: Teks di "topic" harus singkat, padat, dan jelas (maks 6-8 kata per node). Gunakan emoji relevan di "icons" secukupnya.`;
+
+      try {
+        const parsed = await callGeminiJSON(prompt);
+        const rootNode = sanitizeAiTree(parsed, true);
+        const newId = "map-" + Date.now();
+        const newMap = {
+          id: newId,
+          title: rootNode.topic.slice(0, 40),
+          layout: "side",
+          themeKey: getActiveMap().themeKey || "light",
+          updatedAt: Date.now(),
+          data: { nodeData: rootNode }
+        };
+        store.maps.unshift(newMap);
+        store.activeId = newId;
+        persistStore();
+        await loadMapToCanvas(newMap);
+        setAiStatus("", "");
+        aiModal.classList.remove("open");
+      } catch (err) {
+        setAiStatus("error", "Gagal: " + err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Mode 2: Expand Selected Node
+    function findNodePath(node, targetId, path = []) {
+      const nextPath = [...path, node.topic];
+      if (node.id === targetId) return { node, path: nextPath };
+      if (node.children) {
+        for (const ch of node.children) {
+          const found = findNodePath(ch, targetId, nextPath);
+          if (found) return found;
+        }
+      }
+      return null;
+    }
+
+    async function expandSelectedNodeWithAI() {
+      if (!selectedNode) {
+        aiModal.classList.add("open");
+        setAiStatus("error", "Klik salah satu node di kanvas terlebih dahulu sebelum mengembangkan cabang.");
+        return;
+      }
+
+      if (!geminiKeyInput.value.trim()) {
+        aiModal.classList.add("open");
+        setAiStatus("error", "Masukkan Gemini API Key kamu dulu ya.");
+        return;
+      }
+
+      const expandBtnSidebar = document.getElementById("actAiExpand");
+      const expandBtnModal = document.getElementById("btnAiExpandModal");
+      expandBtnSidebar.disabled = true;
+      expandBtnModal.disabled = true;
+      const origText = expandBtnSidebar.textContent;
+      expandBtnSidebar.textContent = "✨ Gemini berpikir...";
+      setAiStatus("info", `✨ Mengembangkan ide untuk "${selectedNode.topic}"...`);
+
+      const currentData = mind.getData();
+      const found = findNodePath(currentData.nodeData, selectedNode.id);
+      const contextPath = found ? found.path.join(" -> ") : selectedNode.topic;
+      const existingKids = (found?.node?.children || []).map(c => c.topic).join(", ");
+
+      const prompt = `Kamu adalah asisten brainstorming mindmap.
+Konteks hierarki topik saat ini: "${contextPath}"
+Sub-cabang yang sudah ada: ${existingKids || "(belum ada)"}
+
+Tugas: Berikan 4 ide sub-cabang baru yang relevan, tajam, dan tidak menduplikasi yang sudah ada untuk node "${selectedNode.topic}".
+Kembalikan HANYA JSON valid dengan format:
+{
+  "children": [
+    {
+      "topic": "Ide Cabang Baru 1",
+      "icons": ["💡"],
+      "children": [
+        { "topic": "Poin pendukung singkat" }
+      ]
+    }
+  ]
+}
+Gunakan bahasa Indonesia yang singkat dan jelas.`;
+
+      try {
+        const parsed = await callGeminiJSON(prompt);
+        const newChildren = (parsed?.children || []).map(ch => sanitizeAiTree(ch, false, null));
+        if (!newChildren.length) throw new Error("Tidak ada cabang baru yang dihasilkan.");
+
+        if (!found.node.children) found.node.children = [];
+        found.node.children.push(...newChildren);
+
+        await mind.refresh(currentData);
+        applyLayout(getActiveMap().layout || "side");
+        scheduleSave();
+        setAiStatus("", "");
+        aiModal.classList.remove("open");
+      } catch (err) {
+        aiModal.classList.add("open");
+        setAiStatus("error", "Gagal mengembangkan node: " + err.message);
+      } finally {
+        expandBtnSidebar.disabled = false;
+        expandBtnModal.disabled = false;
+        expandBtnSidebar.textContent = origText;
+      }
+    }
+
+    document.getElementById("btnOpenAI").addEventListener("click", () => {
+      setAiStatus("", "");
+      aiModal.classList.add("open");
+    });
+    document.getElementById("actAiExpand").addEventListener("click", expandSelectedNodeWithAI);
+    document.getElementById("btnAiExpandModal").addEventListener("click", expandSelectedNodeWithAI);
+
+    // --- 9. Export, Import & Markdown Outline ---
+    function nodeToMarkdown(node, depth = 0) {
+      const prefix = depth === 0 ? "# " : "  ".repeat(depth - 1) + "- ";
+      const icons = node.icons?.length ? node.icons.join("") + " " : "";
+      const tags = node.tags?.length ? ` \`[${node.tags.join(", ")}]\`` : "";
+      let line = `${prefix}${icons}${node.topic}${tags}\n`;
+      if (node.children?.length) {
+        for (const child of node.children) line += nodeToMarkdown(child, depth + 1);
+      }
+      return line;
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    const btnExportMenu = document.getElementById("btnExportMenu");
+    const exportDropdown = document.getElementById("exportDropdown");
+    btnExportMenu.addEventListener("click", (e) => {
+      e.stopPropagation();
+      exportDropdown.classList.toggle("open");
+    });
+    document.addEventListener("click", () => exportDropdown.classList.remove("open"));
+
+    exportDropdown.addEventListener("click", async (e) => {
+      const action = e.target.dataset.action;
+      if (!action) return;
+      const active = getActiveMap();
+      const safeName = (active.title || "mindmap").replace(/[^a-z0-9_-]/gi, "_");
+      const bg = (THEMES[active.themeKey] || THEMES.light).cssVar["--bgcolor"];
+
+      if (action === "png" || action === "svg") {
+        const snap = await snapdom(mind.nodes, { scale: 2, backgroundColor: bg });
+        await snap.download({ format: action, filename: safeName });
+      } else if (action === "md") {
+        const md = nodeToMarkdown(mind.getData().nodeData);
+        downloadBlob(new Blob([md], { type: "text/markdown" }), `${safeName}.md`);
+      } else if (action === "json") {
+        const json = JSON.stringify(mind.getData(), null, 2);
+        downloadBlob(new Blob([json], { type: "application/json" }), `${safeName}.json`);
+      } else if (action === "import") {
+        document.getElementById("importFileInput").click();
+      }
+    });
+
+    document.getElementById("importFileInput").addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (!parsed.nodeData) throw new Error("Format JSON tidak valid");
+          await mind.refresh(parsed);
+          if (parsed.theme) mind.changeTheme(parsed.theme);
+          mind.toCenter();
+          scheduleSave();
+        } catch (err) {
+          alert("Gagal mengimpor file JSON: " + err.message);
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = "";
+    });
+
+    const shortcutsModal = document.getElementById("shortcutsModal");
+    const outlineModal = document.getElementById("outlineModal");
+
+    document.getElementById("btnShowShortcuts").addEventListener("click", () => {
+      shortcutsModal.classList.add("open");
+    });
+
+    document.getElementById("btnOutline").addEventListener("click", () => {
+      document.getElementById("mdPreview").textContent = nodeToMarkdown(mind.getData().nodeData);
+      outlineModal.classList.add("open");
+    });
+
+    document.getElementById("btnCopyMd").addEventListener("click", async () => {
+      const text = document.getElementById("mdPreview").textContent;
+      await navigator.clipboard.writeText(text);
+      const btn = document.getElementById("btnCopyMd");
+      btn.textContent = "✓ Tersalin!";
+      setTimeout(() => (btn.textContent = "Salin Teks"), 1500);
+    });
+
+    document.querySelectorAll(".close-modal, .modal-backdrop").forEach(el => {
+      el.addEventListener("click", (e) => {
+        if (e.target === el || el.classList.contains("close-modal")) {
+          shortcutsModal.classList.remove("open");
+          outlineModal.classList.remove("open");
+          aiModal.classList.remove("open");
+        }
+      });
+    });
+
+    // Start App
+    await loadMapToCanvas(activeMap);
+  </script>
+</body>
+</html>
