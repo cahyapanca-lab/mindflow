@@ -34,3 +34,12 @@ The migration enables Row Level Security and scopes each map row to its authenti
 npm run build
 npm run preview
 ```
+
+
+## MindFlow cloud project
+
+- Supabase project: `MindFlow`
+- Project reference: `srunulfufmdjswugsvyx`
+- Region: Singapore (`ap-southeast-1`)
+- Database migration: `supabase/migrations/20261216000100_create_mindflow_maps.sql`
+- Vercel environment variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are configured for Preview, Production, and Development.
