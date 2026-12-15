@@ -1,0 +1,78 @@
+import { createClient } from "@supabase/supabase-js";
+
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+
+export const cloudReady = Boolean(supabaseUrl && supabaseAnonKey);
+export const supabase = cloudReady
+  ? createClient(supabaseUrl, supabaseAnonKey, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+    })
+  : null;
+
+export async function getCloudUser() {
+  if (!supabase) return null;
+  const { data, error } = await supabase.auth.getUser();
+  if (error && error.name !== "AuthSessionMissingError") throw error;
+  return data?.user ?? null;
+}
+
+export async function signInOrCreate(email, password, createAccount = false) {
+  if (!supabase) throw new Error("Cloud belum dikonfigurasi. Tambahkan VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY di Vercel.");
+  const result = createAccount
+    ? await supabase.auth.signUp({ email, password })
+    : await supabase.auth.signInWithPassword({ email, password });
+  if (result.error) throw result.error;
+  return result.data;
+}
+
+export async function signOutCloud() {
+  if (!supabase) return;
+  const { error } = await supabase.auth.signOut();
+  if (error) throw error;
+}
+
+export async function syncWorkspace(workspace) {
+  if (!supabase) throw new Error("Cloud belum dikonfigurasi.");
+  const user = await getCloudUser();
+  if (!user) throw new Error("Masuk ke akun MindFlow terlebih dahulu.");
+
+  const { data: remoteRows, error: readError } = await supabase
+    .from("mindflow_maps")
+    .select("map_id,payload,updated_at")
+    .eq("owner_id", user.id);
+  if (readError) throw readError;
+
+  const localMaps = Array.isArray(workspace.maps) ? workspace.maps : [];
+  const remoteById = new Map((remoteRows || []).map(row => [row.map_id, row]));
+  const merged = new Map(localMaps.map(map => [map.id, map]));
+  const toUpload = [];
+
+  for (const row of remoteRows || []) {
+    const local = merged.get(row.map_id);
+    const remoteMap = row.payload;
+    if (!local || new Date(row.updated_at).getTime() > Number(local.updatedAt || 0)) {
+      merged.set(row.map_id, { ...remoteMap, id: row.map_id, updatedAt: new Date(row.updated_at).getTime() });
+    } else {
+      toUpload.push(local);
+    }
+  }
+
+  for (const local of localMaps) {
+    if (!remoteById.has(local.id)) toUpload.push(local);
+  }
+
+  const uniqueUploads = [...new Map(toUpload.map(map => [map.id, map])).values()];
+  if (uniqueUploads.length) {
+    const rows = uniqueUploads.map(map => ({
+      owner_id: user.id,
+      map_id: map.id,
+      payload: map,
+      updated_at: new Date(Number(map.updatedAt) || Date.now()).toISOString()
+    }));
+    const { error } = await supabase.from("mindflow_maps").upsert(rows, { onConflict: "owner_id,map_id" });
+    if (error) throw error;
+  }
+
+  return { ...workspace, maps: [...merged.values()].sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0)) };
+}
