@@ -480,6 +480,7 @@
         <select id="mapSelector" title="Pilih Dokumen Mindmap"></select>
         <input id="mapTitleInput" class="map-title" type="text" placeholder="Judul Mindmap..." />
         <button id="btnNewMap" class="btn" title="Buat Mindmap Baru">+ Baru</button>
+        <button id="btnDuplicateMap" class="btn" title="Duplikat Mindmap Ini">Duplikat</button>
         <button id="btnDeleteMap" class="btn danger" title="Hapus Mindmap Ini">Hapus</button>
         <span id="saveStatus" class="save-status">✓ Tersimpan</span>
       </div>
@@ -640,7 +641,7 @@
         <p class="ai-note">
           Belum punya key? Ambil gratis tanpa kartu kredit di
           <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a>.
-          Key disimpan lokal hanya di browser kamu, aman meski web di-host di GitHub.
+          Key disimpan di browser ini, bukan di GitHub. Jangan gunakan perangkat umum dan hapus key setelah selesai jika perangkat dipakai bersama.
         </p>
       </div>
 
@@ -859,18 +860,42 @@
       }
     }
 
+    function flushActiveMap() {
+      clearTimeout(saveTimer);
+      const active = getActiveMap();
+      if (!active || !mind) return false;
+      try {
+        active.data = mind.getData();
+        active.updatedAt = Date.now();
+        return persistStore();
+      } catch (error) {
+        console.error("Gagal menyiapkan penyimpanan MindFlow", error);
+        document.getElementById("saveStatus").textContent = "⚠ Gagal menyimpan";
+        return false;
+      }
+    }
+
     function scheduleSave() {
       document.getElementById("saveStatus").textContent = "Menyimpan...";
       clearTimeout(saveTimer);
+      const scheduledMapId = store.activeId;
       saveTimer = setTimeout(() => {
-        const active = getActiveMap();
+        if (store.activeId !== scheduledMapId) return;
+        const active = store.maps.find(m => m.id === scheduledMapId);
         if (active && mind) {
-          active.data = mind.getData();
-          active.updatedAt = Date.now();
-          persistStore();
+          try {
+            active.data = mind.getData();
+            active.updatedAt = Date.now();
+            persistStore();
+          } catch (error) {
+            console.error("Gagal menyimpan MindFlow", error);
+            document.getElementById("saveStatus").textContent = "⚠ Gagal menyimpan";
+          }
         }
       }, 300);
     }
+
+    window.addEventListener("beforeunload", () => flushActiveMap());
 
     // --- 4. Inisialisasi MindElixir ---
     const activeMap = getActiveMap();
@@ -1008,6 +1033,7 @@
 
     // --- 7. Event Listeners UI ---
     mapSelector.addEventListener("change", async (e) => {
+      flushActiveMap();
       store.activeId = e.target.value;
       persistStore();
       await loadMapToCanvas(getActiveMap());
@@ -1025,6 +1051,7 @@
       const enteredTitle = prompt("Nama mindmap baru:", "Ide Baru");
       if (enteredTitle === null) return;
       const title = enteredTitle.trim() || "Ide Baru";
+      flushActiveMap();
       const newId = "map-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
       const newMap = {
         id: newId,
@@ -1040,6 +1067,30 @@
       await loadMapToCanvas(newMap);
     });
 
+    document.getElementById("btnDuplicateMap").addEventListener("click", async () => {
+      flushActiveMap();
+      const active = getActiveMap();
+      const copyData = JSON.parse(JSON.stringify(active.data || mind.getData()));
+      const refreshIds = (node) => {
+        node.id = "copy-" + Math.random().toString(36).slice(2, 10) + "-" + Date.now().toString(36);
+        (node.children || []).forEach(refreshIds);
+      };
+      refreshIds(copyData.nodeData);
+      const copyId = "map-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
+      const duplicate = {
+        id: copyId,
+        title: `${active.title || "Mindmap"} (Salinan)`.slice(0, 80),
+        layout: active.layout || "side",
+        themeKey: active.themeKey || "light",
+        updatedAt: Date.now(),
+        data: copyData
+      };
+      store.maps.unshift(duplicate);
+      store.activeId = copyId;
+      persistStore();
+      await loadMapToCanvas(duplicate);
+    });
+
     document.getElementById("btnDeleteMap").addEventListener("click", async () => {
       if (store.maps.length <= 1) {
         alert("Minimal harus ada 1 dokumen mindmap.");
@@ -1047,6 +1098,7 @@
       }
       const active = getActiveMap();
       if (!confirm(`Hapus mindmap "${active.title}"?`)) return;
+      flushActiveMap();
       store.maps = store.maps.filter(m => m.id !== active.id);
       store.activeId = store.maps[0].id;
       persistStore();
@@ -1191,9 +1243,18 @@
     const geminiModelSelect = document.getElementById("geminiModelSelect");
     const aiStatusBox = document.getElementById("aiStatusBox");
 
-    geminiKeyInput.value = localStorage.getItem(GEMINI_KEY_STORAGE) || "";
+    try {
+      geminiKeyInput.value = localStorage.getItem(GEMINI_KEY_STORAGE) || "";
+    } catch (error) {
+      console.warn("Penyimpanan API key tidak tersedia di browser ini.", error);
+    }
     geminiKeyInput.addEventListener("input", () => {
-      localStorage.setItem(GEMINI_KEY_STORAGE, geminiKeyInput.value.trim());
+      try {
+        if (geminiKeyInput.value.trim()) localStorage.setItem(GEMINI_KEY_STORAGE, geminiKeyInput.value.trim());
+        else localStorage.removeItem(GEMINI_KEY_STORAGE);
+      } catch (error) {
+        setAiStatus("error", "Browser tidak mengizinkan penyimpanan API key. Kamu masih bisa menggunakannya selama halaman terbuka.");
+      }
     });
 
     document.getElementById("btnToggleKeyVis").addEventListener("click", () => {
@@ -1211,10 +1272,12 @@
       return "ai-" + Math.random().toString(36).slice(2, 9) + "-" + Date.now().toString(36);
     }
 
-    function sanitizeAiTree(rawNode, isRoot = false, topIdx = 0) {
+    function sanitizeAiTree(rawNode, isRoot = false, topIdx = 0, depth = 0, budget = { count: 0 }) {
+      if (depth > 12 || budget.count >= 300) return null;
+      budget.count += 1;
       const clean = {
         id: genId(),
-        topic: String(rawNode?.topic || "Cabang").trim()
+        topic: String(rawNode?.topic || "Cabang").trim().slice(0, 200)
       };
       if (isRoot) {
         clean.root = true;
@@ -1230,9 +1293,10 @@
         clean.tags = rawNode.tags.slice(0, 2).map(String);
       }
       if (Array.isArray(rawNode?.children) && rawNode.children.length > 0) {
-        clean.children = rawNode.children.map((ch, idx) =>
-          sanitizeAiTree(ch, false, isRoot ? idx : null)
-        );
+        clean.children = rawNode.children
+          .slice(0, 100)
+          .map((ch, idx) => sanitizeAiTree(ch, false, isRoot ? idx : null, depth + 1, budget))
+          .filter(Boolean);
       }
       return clean;
     }
@@ -1510,15 +1574,35 @@ Gunakan bahasa Indonesia yang singkat dan jelas.`;
             throw new Error("Format JSON tidak valid. Pastikan file merupakan backup MindFlow.");
           }
           const importedRoot = parsed.nodeData;
-          if (!importedRoot.id) importedRoot.id = "import-root-" + Date.now();
+          const seenNodeIds = new Set();
+          let importedNodeCount = 0;
           const validateNodes = (node, depth = 0) => {
             if (depth > 30) throw new Error("Struktur mindmap terlalu dalam (maksimal 30 tingkat).");
-            if (!node || typeof node !== "object" || typeof node.topic !== "string") {
+            if (!node || typeof node !== "object" || Array.isArray(node) || typeof node.topic !== "string") {
               throw new Error("Struktur node pada file tidak valid.");
             }
-            if (!node.id) node.id = "import-" + Math.random().toString(36).slice(2);
+            importedNodeCount += 1;
+            if (importedNodeCount > 5000) throw new Error("Mindmap terlalu besar. Maksimal 5.000 node per file.");
+            node.topic = node.topic.trim().slice(0, 500) || "Tanpa judul";
+            const existingId = typeof node.id === "string" ? node.id.slice(0, 100) : "";
+            if (!existingId || seenNodeIds.has(existingId)) {
+              node.id = "import-" + Math.random().toString(36).slice(2) + "-" + importedNodeCount;
+            } else {
+              node.id = existingId;
+            }
+            seenNodeIds.add(node.id);
             if (node.children !== undefined && !Array.isArray(node.children)) {
               throw new Error("Daftar cabang pada file tidak valid.");
+            }
+            if ((node.children || []).length > 200) throw new Error("Satu node tidak boleh memiliki lebih dari 200 cabang.");
+            if (node.icons !== undefined) node.icons = Array.isArray(node.icons) ? node.icons.slice(0, 8).map(String) : [];
+            if (node.tags !== undefined) node.tags = Array.isArray(node.tags) ? node.tags.slice(0, 20).map(tag => String(tag).slice(0, 80)) : [];
+            if (node.hyperLink) {
+              try {
+                const safeUrl = new URL(node.hyperLink);
+                if (!["http:", "https:"].includes(safeUrl.protocol)) delete node.hyperLink;
+                else node.hyperLink = safeUrl.href;
+              } catch { delete node.hyperLink; }
             }
             (node.children || []).forEach(child => validateNodes(child, depth + 1));
           };
