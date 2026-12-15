@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#4f46e5" />
+  <link rel="manifest" href="/manifest.webmanifest" />
   <title>MindFlow AI — Web Mindmap ala XMind + Gemini</title>
   <style>
     :root {
@@ -714,6 +716,10 @@
     import { snapdom } from "@zumer/snapdom";
     import { readWorkspace, writeWorkspace } from "./src/core/offline-store.js";
     import { cloudReady, supabase, getCloudUser, signInOrCreate, signOutCloud, syncWorkspace } from "./src/core/cloud-sync.js";
+
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(error => console.warn("Offline app shell belum aktif:", error)));
+    }
 
     // --- 1. Definisi Tema ---
     const THEMES = {
