@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MindFlow AI — Web Mindmap ala XMind + Gemini</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/mind-elixir@6.0.3/dist/style.css" />
   <style>
     :root {
       --ui-bg: rgba(255, 255, 255, 0.92);
@@ -709,8 +708,9 @@
   </div>
 
   <script type="module">
-    import MindElixir from "https://cdn.jsdelivr.net/npm/mind-elixir@6.0.3/dist/MindElixir.js";
-    import { snapdom } from "https://cdn.jsdelivr.net/npm/@zumer/snapdom/dist/snapdom.mjs";
+    import MindElixir from "mind-elixir";
+    import "mind-elixir/style";
+    import { snapdom } from "@zumer/snapdom";
 
     // --- 1. Definisi Tema ---
     const THEMES = {
