@@ -1600,7 +1600,10 @@ Gunakan bahasa Indonesia yang singkat dan jelas.`;
 
     cloudButton.addEventListener("click", runCloudSync);
     if (supabase) {
-      supabase.auth.onAuthStateChange(() => { refreshCloudButton(); });
+      supabase.auth.onAuthStateChange((_event, session) => {
+        cloudUser = session?.user || null;
+        cloudButton.textContent = cloudUser ? "☁ Sinkronkan" : "☁ Masuk Cloud";
+      });
     }
     refreshCloudButton();
 
