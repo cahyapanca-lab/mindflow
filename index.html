@@ -1268,6 +1268,17 @@
       if (el && target) target.appendChild(el);
     };
     moveTo("btnOpenAI", "canvasToolbarPrimary");
+    // Pertahankan akses Panel Gaya di popup menu.
+    const menuPanel = document.getElementById("mainMenuPanel");
+    const styleCaption = document.createElement("div");
+    styleCaption.className = "main-menu-caption";
+    styleCaption.textContent = "Gaya";
+    const styleItems = document.createElement("div");
+    styleItems.className = "main-menu-items";
+    styleItems.id = "menuStyleItems";
+    menuPanel?.appendChild(styleCaption);
+    menuPanel?.appendChild(styleItems);
+    moveTo("btnToggleInspector", "menuStyleItems");
     ["btnNewMap", "btnDuplicateMap", "btnDeleteMap", "btnCloudSync"].forEach(id => moveTo(id, "fileDocumentItems"));
     const outlineCreateButton = document.createElement("button");
     outlineCreateButton.type = "button";
@@ -1317,9 +1328,14 @@
         }
       }, true);
     }
+    // Tutup popup saat mengetuk area mana pun di luar panel menu.
     document.addEventListener("click", event => {
-      if (event.target.closest("#mainMenu") || event.target.closest("#btnOpenAI")) return;
+      if (!mainMenu?.classList.contains("open")) return;
+      if (event.target.closest("#mainMenuPanel") || event.target.closest("#btnOpenAI")) return;
       closeMainMenu();
+    });
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape") closeMainMenu();
     });
     document.querySelectorAll(".main-menu-panel button, .main-menu-panel select").forEach(control => {
       control.addEventListener("click", () => {
