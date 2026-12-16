@@ -10,6 +10,17 @@ export const supabase = cloudReady
     })
   : null;
 
+export async function ensureAnonymousCloudUser() {
+  if (!supabase) throw new Error("Cloud belum dikonfigurasi.");
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  if (sessionData?.session?.user) return sessionData.session.user;
+
+  const { data, error } = await supabase.auth.signInAnonymously();
+  if (error) throw error;
+  return data?.user ?? null;
+}
+
 export async function getCloudUser() {
   if (!supabase) return null;
   const { data, error } = await supabase.auth.getUser();
