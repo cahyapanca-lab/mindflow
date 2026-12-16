@@ -886,6 +886,32 @@
       .canvas-toolbar-group .dropdown > .btn { width: 32px; min-width: 32px; height: 32px; }
     }
 
+
+    /* Discoverable top-level menus */
+    .main-menu-nav { display:flex; align-items:center; gap:4px; flex:0 0 auto; }
+    .main-menu { position:relative; }
+    .main-menu-trigger { display:inline-flex; align-items:center; gap:8px; min-height:36px; padding:7px 11px; border:1px solid transparent; border-radius:9px; background:transparent; color:var(--ui-text); font:600 12.5px inherit; cursor:pointer; }
+    .main-menu-trigger:hover, .main-menu.open .main-menu-trigger { background:var(--ui-hover); border-color:var(--ui-border); }
+    .main-menu-trigger span { color:var(--ui-muted); font-size:10px; }
+    .main-menu-panel { display:none; position:absolute; top:calc(100% + 9px); left:0; width:min(290px, calc(100vw - 24px)); max-height:min(70vh,560px); overflow:auto; padding:10px; border:1px solid var(--ui-border); border-radius:13px; background:var(--ui-surface); box-shadow:0 16px 42px rgba(15,23,42,.18); z-index:80; }
+    .main-menu.open .main-menu-panel { display:block; }
+    .main-menu-caption { padding:7px 8px 5px; color:var(--ui-muted); font-size:10px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
+    .main-menu-items { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+    .main-menu-items > * { min-width:0; width:100%; justify-content:center; }
+    .main-menu-items select { min-height:38px; font-size:11.5px; }
+    .main-menu-items .dropdown { position:relative; }
+    .main-menu-items .dropdown > .btn { min-height:38px; width:100%; justify-content:center; font-size:11.5px; }
+    .main-menu-items .dropdown-menu { top:calc(100% + 4px); left:0; right:auto; }
+    .main-menu-items input[type="file"] { max-width:100%; }
+    @media(max-width:768px) {
+      .topbar { gap:7px; }
+      .main-menu-nav { order:3; width:100%; gap:6px; }
+      .main-menu { flex:0 0 auto; }
+      .main-menu-trigger { min-height:32px; padding:6px 10px; font-size:12px; }
+      .main-menu-panel { top:calc(100% + 5px); }
+      .brand-group { gap:7px; }
+    }
+
   </style>
 </head>
 <body>
@@ -897,6 +923,27 @@
           <div class="logo-badge">✦</div>
           <span>MindFlow</span>
         </div>
+
+        <nav class="main-menu-nav" aria-label="Menu utama">
+          <div class="main-menu" id="fileMenu">
+            <button class="main-menu-trigger" type="button" aria-expanded="false">File <span>▾</span></button>
+            <div class="main-menu-panel" id="fileMenuPanel">
+              <div class="main-menu-caption">Dokumen</div>
+              <div class="main-menu-items" id="fileDocumentItems"></div>
+              <div class="main-menu-caption">Ekspor & impor</div>
+              <div class="main-menu-items" id="fileTransferItems"></div>
+            </div>
+          </div>
+          <div class="main-menu" id="viewMenu">
+            <button class="main-menu-trigger" type="button" aria-expanded="false">Tampilan <span>▾</span></button>
+            <div class="main-menu-panel" id="viewMenuPanel">
+              <div class="main-menu-caption">Susunan & tema</div>
+              <div class="main-menu-items" id="viewCanvasItems"></div>
+              <div class="main-menu-caption">Kanvas</div>
+              <div class="main-menu-items" id="viewActionItems"></div>
+            </div>
+          </div>
+        </nav>
 
         <select id="mapSelector" title="Pilih Dokumen Mindmap"></select>
         <input id="mapTitleInput" class="map-title" type="text" placeholder="Judul Mindmap..." />
@@ -1197,12 +1244,52 @@
       const target = document.getElementById(targetId);
       if (el && target) target.appendChild(el);
     };
-    ["btnOpenAI", "btnToggleInspector", "btnCenter", "btnFit", "btnOutline"].forEach(id => moveTo(id, "canvasToolbarPrimary"));
-    ["layoutSelect", "themeSelect"].forEach(id => moveTo(id, "inspectorToolsGrid"));
+    ["btnOpenAI", "btnToggleInspector"].forEach(id => moveTo(id, "canvasToolbarPrimary"));
+    ["layoutSelect", "themeSelect"].forEach(id => moveTo(id, "viewCanvasItems"));
+    ["btnCenter", "btnFit", "btnOutline"].forEach(id => moveTo(id, "viewActionItems"));
+    ["btnNewMap", "btnDuplicateMap", "btnDeleteMap", "btnCloudSync"].forEach(id => moveTo(id, "fileDocumentItems"));
     const exportMenu = document.getElementById("btnExportMenu")?.closest(".dropdown");
-    if (exportMenu) document.getElementById("canvasToolbarMore")?.appendChild(exportMenu);
-    moveTo("importFileInput", "canvasToolbarMore");
-    ["btnNewMap", "btnDuplicateMap", "btnDeleteMap", "btnCloudSync"].forEach(id => moveTo(id, "inspectorDocumentActions"));
+    if (exportMenu) document.getElementById("fileTransferItems")?.appendChild(exportMenu);
+    moveTo("importFileInput", "fileTransferItems");
+    const documentSection = document.getElementById("inspectorDocumentSection");
+    if (documentSection) documentSection.style.display = "none";
+    const viewSection = document.getElementById("inspectorToolsSection");
+    if (viewSection) viewSection.style.display = "none";
+    // Top-level menu interactions: close other menus and dismiss on outside click.
+    document.querySelectorAll(".main-menu-trigger").forEach(trigger => {
+      trigger.addEventListener("click", (event) => {
+        event.stopPropagation();
+        const menu = trigger.closest(".main-menu");
+        const willOpen = !menu.classList.contains("open");
+        document.querySelectorAll(".main-menu.open").forEach(item => {
+          item.classList.remove("open");
+          item.querySelector(".main-menu-trigger")?.setAttribute("aria-expanded", "false");
+        });
+        menu.classList.toggle("open", willOpen);
+        trigger.setAttribute("aria-expanded", String(willOpen));
+      });
+    });
+    document.addEventListener("click", (event) => {
+      if (event.target.closest(".main-menu")) return;
+      document.querySelectorAll(".main-menu.open").forEach(item => {
+        item.classList.remove("open");
+        item.querySelector(".main-menu-trigger")?.setAttribute("aria-expanded", "false");
+      });
+    });
+    document.querySelectorAll(".main-menu-panel button, .main-menu-panel select").forEach(control => {
+      control.addEventListener("click", () => {
+        if (control.closest(".dropdown")) return;
+        const menu = control.closest(".main-menu");
+        menu?.classList.remove("open");
+        menu?.querySelector(".main-menu-trigger")?.setAttribute("aria-expanded", "false");
+      });
+      control.addEventListener("change", () => {
+        const menu = control.closest(".main-menu");
+        menu?.classList.remove("open");
+        menu?.querySelector(".main-menu-trigger")?.setAttribute("aria-expanded", "false");
+      });
+    });
+
     if (toolGroup && !toolGroup.children.length) toolGroup.remove();
 
     const toolbarIcons = {
