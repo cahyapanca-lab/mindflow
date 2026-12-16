@@ -1028,7 +1028,8 @@
       const target = document.getElementById(targetId);
       if (el && target) target.appendChild(el);
     };
-    ["btnOpenAI", "btnToggleInspector", "btnCenter", "btnFit", "btnOutline", "layoutSelect", "themeSelect"].forEach(id => moveTo(id, "canvasToolbarPrimary"));
+    ["btnOpenAI", "btnToggleInspector", "btnCenter", "btnFit", "btnOutline"].forEach(id => moveTo(id, "canvasToolbarPrimary"));
+    ["layoutSelect", "themeSelect"].forEach(id => moveTo(id, "inspectorToolsGrid"));
     const exportMenu = document.getElementById("btnExportMenu")?.closest(".dropdown");
     if (exportMenu) document.getElementById("canvasToolbarMore")?.appendChild(exportMenu);
     moveTo("importFileInput", "canvasToolbarMore");
