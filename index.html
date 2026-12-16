@@ -898,7 +898,7 @@
     import "mind-elixir/style";
     import { snapdom } from "@zumer/snapdom";
     import { readWorkspace, writeWorkspace } from "./src/core/offline-store.js";
-    import { cloudReady, supabase, getCloudUser, signInOrCreate, signOutCloud, syncWorkspace } from "./src/core/cloud-sync.js";
+    import { cloudReady, supabase, getCloudUser, sendCloudMagicLink, signOutCloud, syncWorkspace } from "./src/core/cloud-sync.js";
 
 
     // Keep the main header focused; secondary tools live in the inspector panel.
@@ -1947,21 +1947,11 @@ Gunakan bahasa Indonesia yang singkat dan jelas.`;
       try {
         cloudUser = await getCloudUser();
         if (!cloudUser) {
-          const email = prompt("Masukkan email akun MindFlow:");
+          const email = prompt("Masukkan email MindFlow. Tautan masuk sekaligus pendaftaran akan dikirim ke email tersebut:", "cahyapanca@sekolahrelawan.org");
           if (!email) return;
-          const password = prompt("Masukkan password (minimal 8 karakter):");
-          if (!password) return;
-          try {
-            await signInOrCreate(email.trim(), password, false);
-          } catch (signInError) {
-            if (!confirm("Tidak bisa masuk. Apakah ingin membuat akun baru dengan email ini?")) throw signInError;
-            const result = await signInOrCreate(email.trim(), password, true);
-            if (!result.session) {
-              alert("Akun berhasil didaftarkan. Periksa email untuk verifikasi, lalu masuk kembali.");
-              return;
-            }
-          }
-          cloudUser = await getCloudUser();
+          await sendCloudMagicLink(email.trim());
+          alert("Tautan verifikasi/masuk telah diminta untuk " + email.trim() + ". Buka email tersebut dan tekan tautannya. Jika belum memiliki akun, akun Cloud akan dibuat setelah verifikasi.");
+          return;
         } else if (confirm("Kamu sudah masuk sebagai " + cloudUser.email + ". Keluar dari akun cloud?")) {
           await signOutCloud();
           cloudUser = null;
