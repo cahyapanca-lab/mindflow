@@ -986,6 +986,9 @@
             <button class="dropdown-item" data-action="png">🖼️ Download PNG (HD)</button>
             <button class="dropdown-item" data-action="svg">📐 Download SVG</button>
             <button class="dropdown-item" data-action="md">📝 Download Markdown</button>
+            <button class="dropdown-item" data-action="outline-pdf">📄 Outline PDF</button>
+            <button class="dropdown-item" data-action="outline-word">📝 Outline Word (.doc)</button>
+            <button class="dropdown-item" data-action="pptx">📊 PowerPoint (.pptx)</button>
             <button class="dropdown-item" data-action="json">💾 Backup JSON</button>
             <button class="dropdown-item" data-action="import">📂 Import File JSON</button>
           </div>
@@ -2526,6 +2529,66 @@ Gunakan bahasa Indonesia yang singkat dan jelas.`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
+    function escapeExportHtml(value) {
+      return String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+    }
+    function buildOutlineHtml(node, depth = 1) {
+      if (!node) return "";
+      const heading = Math.min(depth, 6);
+      let html = `<li><span>${escapeExportHtml(node.topic)}</span>`;
+      if (node.children?.length) html += "<ul>" + node.children.map(child => buildOutlineHtml(child, depth + 1)).join("") + "</ul>";
+      return html + "</li>";
+    }
+    function openOutlinePrint(title, root) {
+      const popup = window.open("", "_blank");
+      if (!popup) { alert("Izinkan pop-up browser untuk membuat PDF."); return; }
+      const body = root.children?.length
+        ? "<ul>" + root.children.map(child => buildOutlineHtml(child, 1)).join("") + "</ul>"
+        : "<p>" + escapeExportHtml(root.topic) + "</p>";
+      popup.document.open();
+      popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeExportHtml(title)}</title><style>
+        body{font:14px/1.65 Arial,sans-serif;color:#202938;margin:36px 44px}h1{font-size:24px;margin:0 0 22px;border-bottom:2px solid #64748b;padding-bottom:12px}
+        ul{list-style-type:disc;padding-left:24px}li{padding:3px 0}li>ul{margin:3px 0}
+        @media print{body{margin:18mm}li{break-inside:avoid}}
+      </style></head><body><h1>${escapeExportHtml(title)}</h1>${body}<script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`);
+      popup.document.close();
+    }
+    function exportOutlineWord(title, root, filename) {
+      const body = root.children?.length
+        ? "<ul>" + root.children.map(child => buildOutlineHtml(child, 1)).join("") + "</ul>"
+        : "<p>" + escapeExportHtml(root.topic) + "</p>";
+      const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeExportHtml(title)}</title></head><body><h1>${escapeExportHtml(title)}</h1>${body}</body></html>`;
+      downloadBlob(new Blob(["\\ufeff", html], {type:"application/msword"}), filename + ".doc");
+    }
+    async function exportPowerPoint(title, root, filename) {
+      const { default: PptxGenJS } = await import("https://esm.sh/pptxgenjs@3.12.0");
+      const pptx = new PptxGenJS();
+      pptx.layout = "LAYOUT_WIDE";
+      pptx.author = "MindFlow";
+      pptx.subject = "Mindmap export";
+      pptx.title = title;
+      pptx.theme = { headFontFace:"Aptos Display", bodyFontFace:"Aptos", lang:"id-ID" };
+      const addText = (slide, node, level = 0, y = 1.55) => {
+        const indent = level * 0.28;
+        slide.addText(node.topic, {x:0.8+indent,y,w:11.5-indent,h:0.42,fontFace:"Aptos",fontSize:Math.max(13,20-level*2),bold:level===0,color:level===0?"4338CA":"263248",bullet:level>0?{indent:14}:undefined,breakLine:false,fit:"shrink"});
+        return y + 0.48;
+      };
+      let slide = pptx.addSlide();
+      slide.background = { color:"F8FAFC" };
+      slide.addText(title,{x:0.8,y:0.55,w:11.6,h:0.7,fontFace:"Aptos Display",fontSize:28,bold:true,color:"312E81"});
+      let y = 1.55;
+      for (const child of (root.children || [])) {
+        const queue = [{node:child,level:0}];
+        while(queue.length) {
+          const item=queue.shift();
+          if(y>6.7){ slide=pptx.addSlide(); slide.background={color:"F8FAFC"}; slide.addText(title,{x:0.8,y:0.45,w:11.6,h:0.4,fontSize:16,bold:true,color:"64748B"}); y=1.1; }
+          y=addText(slide,item.node,item.level,y);
+          (item.node.children||[]).forEach(n=>queue.push({node:n,level:item.level+1}));
+        }
+      }
+      await pptx.writeFile({fileName:filename+".pptx"});
+    }
+
 
     const btnExportMenu = document.getElementById("btnExportMenu");
     const exportDropdown = document.getElementById("exportDropdown");
@@ -2548,6 +2611,14 @@ Gunakan bahasa Indonesia yang singkat dan jelas.`;
       } else if (action === "md") {
         const md = nodeToMarkdown(mind.getData().nodeData);
         downloadBlob(new Blob([md], { type: "text/markdown" }), `${safeName}.md`);
+      } else if (action === "outline-pdf" || action === "outline-word" || action === "pptx") {
+        const root = mind.getData().nodeData;
+        if (action === "outline-pdf") openOutlinePrint(active.title || "Mindmap", root);
+        else if (action === "outline-word") exportOutlineWord(active.title || "Mindmap", root, safeName);
+        else {
+          try { await exportPowerPoint(active.title || "Mindmap", root, safeName); }
+          catch (error) { console.error("Export PowerPoint gagal:", error); alert("PowerPoint gagal dibuat. Periksa koneksi internet lalu coba lagi."); }
+        }
       } else if (action === "json") {
         const json = JSON.stringify(mind.getData(), null, 2);
         downloadBlob(new Blob([json], { type: "application/json" }), `${safeName}.json`);
