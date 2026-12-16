@@ -1020,10 +1020,6 @@
             <div class="main-menu-items" id="fileDocumentItems"></div>
             <div class="main-menu-caption">File · Ekspor & impor</div>
             <div class="main-menu-items" id="fileTransferItems"></div>
-            <div class="main-menu-caption">Tampilan · Susunan & tema</div>
-            <div class="main-menu-items" id="viewCanvasItems"></div>
-            <div class="main-menu-caption">Tampilan · Kanvas</div>
-            <div class="main-menu-items" id="viewActionItems"></div>
           </div>
         </div>
       </nav>
@@ -1272,9 +1268,6 @@
       if (el && target) target.appendChild(el);
     };
     moveTo("btnOpenAI", "canvasToolbarPrimary");
-    moveTo("btnToggleInspector", "viewActionItems");
-    ["layoutSelect", "themeSelect"].forEach(id => moveTo(id, "viewCanvasItems"));
-    ["btnCenter", "btnFit", "btnOutline"].forEach(id => moveTo(id, "viewActionItems"));
     ["btnNewMap", "btnDuplicateMap", "btnDeleteMap", "btnCloudSync"].forEach(id => moveTo(id, "fileDocumentItems"));
     const outlineCreateButton = document.createElement("button");
     outlineCreateButton.type = "button";
