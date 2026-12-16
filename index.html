@@ -1651,7 +1651,7 @@
     async function callGeminiJSON(promptText) {
       const model = geminiModelSelect.value;
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 60000);
+      const timeoutId = setTimeout(() => controller.abort(), 35000);
       let res;
       try {
         res = await fetch("/api/gemini", {
@@ -1695,7 +1695,9 @@ Buatlah struktur mindmap berbahasa Indonesia berdasarkan input berikut:
 """
 ${topic}
 """
-Gaya penyusunan: ${styleMode === "ringkas" ? "Ringkas (4 cabang utama, masing-masing 2-3 anak cabang)" : styleMode === "action" ? "Langkah kerja praktis / Action Plan yang runtut dan aplikatif" : "Mendalam & terstruktur (4-6 cabang utama, masing-masing punya 2-4 sub-cabang dan detail)"}.
+Gaya penyusunan: ${styleMode === "ringkas" ? "Ringkas (3-4 cabang utama, masing-masing 2 anak cabang)" : styleMode === "action" ? "Langkah kerja praktis / Action Plan yang runtut, maksimal 4 cabang utama dan 2 anak cabang per cabang" : "Mendalam & terstruktur (4 cabang utama, masing-masing 2-3 sub-cabang; cukup 2 tingkat detail)"}.
+
+Utamakan hasil yang padat dan langsung dapat dipakai. Hindari penjelasan berulang dan jangan membuat cabang terlalu banyak.
 
 Kembalikan HANYA JSON valid dengan format persis seperti ini:
 {
