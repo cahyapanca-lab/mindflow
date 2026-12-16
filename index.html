@@ -902,8 +902,9 @@
     .main-menu-trigger:hover, .main-menu.open .main-menu-trigger { background:var(--ui-hover); border-color:var(--ui-border); }
     .main-menu-trigger span { color:var(--ui-muted); font-size:10px; }
     .main-menu { position:static; }
-    .main-menu.open::before { content:""; position:fixed; inset:0; z-index:299; background:rgba(15,23,42,.28); backdrop-filter:blur(3px); }
-    .main-menu-panel { display:none; position:fixed; top:50%; left:50%; right:auto; bottom:auto; transform:translate(-50%,-50%); width:min(420px, calc(100vw - 32px)); max-height:min(78dvh,620px); overflow:auto; padding:16px; border:1px solid var(--ui-border); border-radius:18px; background:var(--ui-surface); box-shadow:0 22px 70px rgba(15,23,42,.28); z-index:300; }
+    .main-menu.open::before { content:""; position:fixed; inset:0; z-index:299; background:rgba(15,23,42,.10); backdrop-filter:none; pointer-events:auto; }
+    /* Popup menu berdiri sendiri di tengah area kanvas, terpisah dari tombol Gemini. */
+    .main-menu-panel { display:none; position:fixed; top:calc(50% + 30px); left:50%; right:auto; bottom:auto; transform:translate(-50%,-50%); width:min(420px, calc(100vw - 32px)); max-height:min(72dvh,620px); overflow:auto; padding:16px; border:1px solid var(--ui-border); border-radius:18px; background:var(--ui-surface); box-shadow:0 22px 70px rgba(15,23,42,.30); z-index:300; }
     .main-menu.open .main-menu-panel { display:block; }
     .main-menu-panel .main-menu-caption { font-size:9px; padding:9px 7px 5px; }
     .main-menu-panel .main-menu-items { gap:7px; }
@@ -925,7 +926,7 @@
       .main-menu-nav { order:initial; width:auto; gap:3px; }
       .main-menu { flex:0 0 auto; }
       .main-menu-trigger { min-height:32px; padding:6px 10px; font-size:12px; }
-      .main-menu-panel { bottom:calc(100% + 6px); top:auto; }
+      .main-menu-panel { top:calc(50% + 44px); bottom:auto; max-height:min(68dvh,560px); }
       .brand-group { gap:7px; }
     }
 
