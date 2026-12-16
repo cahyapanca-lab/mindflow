@@ -724,7 +724,7 @@
       .canvas-toolbar-group { flex-direction:row; gap:5px; }
       .main-menu-nav { gap:3px; }
       .main-menu-trigger { min-height:36px; padding:6px 9px; font-size:11.5px; }
-      .main-menu-panel { top:calc(100% + 8px); bottom:auto; left:auto; right:0; }
+      .canvas-toolbar .main-menu-panel { top:auto; bottom:calc(100% + 10px); left:50%; right:auto; transform:translateX(-50%); }
       .canvas-toolbar-group > .btn,
       .canvas-toolbar-group > select,
       .canvas-toolbar-group > .dropdown,
@@ -981,21 +981,7 @@
 
         <button id="btnToggleInspector" class="btn active" title="Buka/Tutup Panel Gaya">🎨 Gaya</button>
       </div>
-      <nav class="main-menu-nav" aria-label="Menu utama">
-        <div class="main-menu" id="mainMenu">
-          <button class="main-menu-trigger" type="button" aria-expanded="false" aria-haspopup="true">☰ Menu <span>▾</span></button>
-          <div class="main-menu-panel" id="mainMenuPanel">
-            <div class="main-menu-caption">File · Dokumen</div>
-            <div class="main-menu-items" id="fileDocumentItems"></div>
-            <div class="main-menu-caption">File · Ekspor & impor</div>
-            <div class="main-menu-items" id="fileTransferItems"></div>
-            <div class="main-menu-caption">Tampilan · Susunan & tema</div>
-            <div class="main-menu-items" id="viewCanvasItems"></div>
-            <div class="main-menu-caption">Tampilan · Kanvas</div>
-            <div class="main-menu-items" id="viewActionItems"></div>
-          </div>
-        </div>
-      </nav>
+
     </header>
 
     <!-- Workspace -->
@@ -1012,6 +998,18 @@
 
       <nav class="canvas-toolbar" aria-label="Akses Gemini">
         <div class="canvas-toolbar-group" id="canvasToolbarPrimary"></div>
+        <div class="main-menu" id="mainMenu" aria-label="Menu tambahan">
+          <div class="main-menu-panel" id="mainMenuPanel" role="menu">
+            <div class="main-menu-caption">File · Dokumen</div>
+            <div class="main-menu-items" id="fileDocumentItems"></div>
+            <div class="main-menu-caption">File · Ekspor & impor</div>
+            <div class="main-menu-items" id="fileTransferItems"></div>
+            <div class="main-menu-caption">Tampilan · Susunan & tema</div>
+            <div class="main-menu-items" id="viewCanvasItems"></div>
+            <div class="main-menu-caption">Tampilan · Kanvas</div>
+            <div class="main-menu-items" id="viewActionItems"></div>
+          </div>
+        </div>
       </nav>
 
       <!-- Right Inspector Sidebar -->
@@ -1259,38 +1257,51 @@
     if (documentSection) documentSection.style.display = "none";
     const viewSection = document.getElementById("inspectorToolsSection");
     if (viewSection) viewSection.style.display = "none";
-    // Single top-level menu: open below the header and dismiss on outside click.
-    document.querySelectorAll(".main-menu-trigger").forEach(trigger => {
-      trigger.addEventListener("click", (event) => {
-        event.stopPropagation();
-        const menu = trigger.closest(".main-menu");
-        const willOpen = !menu.classList.contains("open");
-        document.querySelectorAll(".main-menu.open").forEach(item => {
-          item.classList.remove("open");
-          item.querySelector(".main-menu-trigger")?.setAttribute("aria-expanded", "false");
-        });
-        menu.classList.toggle("open", willOpen);
-        trigger.setAttribute("aria-expanded", String(willOpen));
+    // Long-press Gemini to reveal the secondary menu; a normal tap still opens Gemini.
+    const mainMenu = document.getElementById("mainMenu");
+    const geminiButton = document.getElementById("btnOpenAI");
+    let menuHoldTimer = null;
+    let menuOpenedByHold = false;
+    let suppressGeminiClick = false;
+    const closeMainMenu = () => mainMenu?.classList.remove("open");
+    const openMainMenu = () => {
+      mainMenu?.classList.add("open");
+      menuOpenedByHold = true;
+      suppressGeminiClick = true;
+    };
+    if (geminiButton && mainMenu) {
+      geminiButton.setAttribute("aria-label", "Ketuk untuk Gemini; tekan dan tahan untuk menu");
+      geminiButton.title = "Ketuk: Gemini · Tekan & tahan: Menu";
+      geminiButton.addEventListener("pointerdown", (event) => {
+        if (event.pointerType === "mouse" && event.button !== 0) return;
+        menuOpenedByHold = false;
+        clearTimeout(menuHoldTimer);
+        menuHoldTimer = setTimeout(openMainMenu, 550);
       });
-    });
-    document.addEventListener("click", (event) => {
-      if (event.target.closest(".main-menu")) return;
-      document.querySelectorAll(".main-menu.open").forEach(item => {
-        item.classList.remove("open");
-        item.querySelector(".main-menu-trigger")?.setAttribute("aria-expanded", "false");
-      });
+      ["pointerup", "pointercancel", "pointerleave"].forEach(type => geminiButton.addEventListener(type, () => clearTimeout(menuHoldTimer)));
+      geminiButton.addEventListener("contextmenu", event => { event.preventDefault(); clearTimeout(menuHoldTimer); openMainMenu(); });
+      geminiButton.addEventListener("click", event => {
+        if (suppressGeminiClick || menuOpenedByHold) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          suppressGeminiClick = false;
+          menuOpenedByHold = false;
+        }
+      }, true);
+    }
+    document.addEventListener("click", event => {
+      if (event.target.closest("#mainMenu") || event.target.closest("#btnOpenAI")) return;
+      closeMainMenu();
     });
     document.querySelectorAll(".main-menu-panel button, .main-menu-panel select").forEach(control => {
       control.addEventListener("click", () => {
         if (control.closest(".dropdown")) return;
         const menu = control.closest(".main-menu");
         menu?.classList.remove("open");
-        menu?.querySelector(".main-menu-trigger")?.setAttribute("aria-expanded", "false");
       });
       control.addEventListener("change", () => {
         const menu = control.closest(".main-menu");
         menu?.classList.remove("open");
-        menu?.querySelector(".main-menu-trigger")?.setAttribute("aria-expanded", "false");
       });
     });
 
