@@ -2315,6 +2315,7 @@ Gunakan bahasa Indonesia yang singkat dan jelas.`;
         cloudAutoEnabled = false;
         console.warn("Penyimpanan otomatis cloud belum aktif. Pastikan Anonymous Sign-Ins diaktifkan di Supabase.", error);
         document.getElementById("saveStatus").textContent = "✓ Tersimpan offline";
+        cloudButton.textContent = "☁ Cloud offline";
         cloudButton.title = "Aktifkan Anonymous Sign-Ins pada pengaturan Auth Supabase untuk autosave online.";
       }
     }
