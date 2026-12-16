@@ -32,7 +32,8 @@ export default async function handler(req, res) {
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    return send(res, 503, { error: "Gemini AI belum dikonfigurasi oleh admin." });
+    console.error("[Gemini] GEMINI_API_KEY is missing in this deployment environment.");
+    return send(res, 503, { error: "Gemini AI belum dikonfigurasi di environment Production Vercel." });
   }
 
   const ip = String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "unknown")
@@ -72,22 +73,43 @@ export default async function handler(req, res) {
 
     const data = await upstream.json().catch(() => ({}));
     if (!upstream.ok) {
-      const status = upstream.status === 429 ? 429 : 502;
-      return send(res, status, {
-        error: upstream.status === 429
-          ? "Kuota Gemini sedang penuh. Coba lagi nanti."
-          : "Layanan Gemini gagal memproses permintaan. Periksa konfigurasi API Key admin."
+      const upstreamMessage = String(data?.error?.message || "").slice(0, 500);
+      const upstreamStatus = String(data?.error?.status || "");
+      console.error("[Gemini] Upstream request failed:", {
+        httpStatus: upstream.status,
+        model,
+        status: upstreamStatus,
+        message: upstreamMessage
+      });
+      return send(res, upstream.status === 429 ? 429 : 502, {
+        error: upstreamMessage
+          ? `Google Gemini menolak permintaan (HTTP ${upstream.status}): ${upstreamMessage}`
+          : `Google Gemini gagal memproses permintaan (HTTP ${upstream.status}).`,
+        code: upstreamStatus || undefined,
+        model
       });
     }
 
     const text = data?.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("").trim();
-    if (!text) return send(res, 502, { error: "Gemini tidak mengembalikan hasil." });
+    if (!text) {
+      const reason = data?.promptFeedback?.blockReason;
+      console.error("[Gemini] Empty response:", { model, blockReason: reason || "unknown" });
+      return send(res, 502, {
+        error: reason
+          ? `Permintaan tidak dapat diproses oleh filter keamanan Gemini (${reason}). Coba ubah instruksi.`
+          : "Gemini tidak mengembalikan hasil. Coba lagi dengan instruksi yang lebih singkat."
+      });
+    }
     return send(res, 200, { text });
   } catch (error) {
+    console.error("[Gemini] Request exception:", {
+      name: error?.name || "Error",
+      message: String(error?.message || "").slice(0, 300)
+    });
     return send(res, 504, {
       error: error?.name === "AbortError"
         ? "Permintaan Gemini terlalu lama. Silakan coba lagi."
-        : "Tidak dapat menghubungi layanan Gemini."
+        : "Tidak dapat menghubungi layanan Gemini. Periksa koneksi server."
     });
   } finally {
     clearTimeout(timeout);
