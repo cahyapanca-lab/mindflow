@@ -1224,6 +1224,7 @@
     window.addEventListener("resize", () => {
       workspaceEl.classList.toggle("inspector-open", !inspector.classList.contains("collapsed") && window.matchMedia("(max-width: 768px)").matches);
     });
+    if (window.matchMedia("(max-width: 768px)").matches) setInspectorOpen(false);
 
     document.getElementById("actAddChild").addEventListener("click", async () => {
       if (!selectedNode) return;
