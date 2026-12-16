@@ -776,6 +776,116 @@
       .gemini-orb,.gemini-orb::before,.gemini-orb::after,.gemini-working-bar { animation:none !important; }
     }
 
+   
+    /* Compact icon-first canvas controls */
+    .canvas-toolbar {
+      left: 12px;
+      width: 48px;
+      gap: 6px;
+      padding: 7px 5px;
+      border-radius: 14px;
+      background: rgba(255,255,255,.88);
+    }
+    body.dark .canvas-toolbar { background: rgba(15,23,42,.9); }
+    .canvas-toolbar-group { gap: 5px; }
+    .canvas-toolbar-group > .btn,
+    .canvas-toolbar-group > select,
+    .canvas-toolbar-group > .dropdown,
+    .canvas-toolbar-group .dropdown > .btn {
+      width: 36px;
+      min-width: 36px;
+      height: 36px;
+      border-radius: 10px;
+    }
+    .canvas-toolbar-group > .btn svg,
+    .canvas-toolbar-group .dropdown > .btn svg {
+      width: 18px;
+      height: 18px;
+      display: block;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .canvas-toolbar-group > .btn.ai-btn svg { stroke: currentColor; }
+    .canvas-toolbar-divider { margin: 1px 0; }
+    .canvas-zoom-controls {
+      position: absolute;
+      z-index: 23;
+      left: 12px;
+      top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding: 5px;
+      border: 1px solid var(--ui-border);
+      border-radius: 12px;
+      background: var(--ui-bg);
+      backdrop-filter: blur(14px);
+      box-shadow: 0 6px 18px rgba(15,23,42,.10);
+    }
+    .canvas-zoom-controls .zoom-btn {
+      width: 36px;
+      min-width: 36px;
+      height: 34px;
+      justify-content: center;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      border-radius: 8px;
+    }
+    .canvas-zoom-controls .zoom-btn:hover { background: var(--ui-hover); }
+    .canvas-zoom-controls svg {
+      width: 17px;
+      height: 17px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+    }
+    @media (max-width:768px) {
+      .canvas-toolbar {
+        left: 50%;
+        bottom: max(10px, env(safe-area-inset-bottom));
+        max-width: calc(100% - 20px);
+        padding: 5px;
+        gap: 5px;
+        border-radius: 13px;
+      }
+      .canvas-toolbar-group { gap: 4px; }
+      .canvas-toolbar-group > .btn,
+      .canvas-toolbar-group > select,
+      .canvas-toolbar-group > .dropdown,
+      .canvas-toolbar-group .dropdown > .btn {
+        width: 34px;
+        min-width: 34px;
+        height: 34px;
+        border-radius: 9px;
+      }
+      .canvas-toolbar-group > .btn svg,
+      .canvas-toolbar-group .dropdown > .btn svg { width: 17px; height: 17px; }
+      .canvas-toolbar-divider { height: 24px; }
+      .canvas-zoom-controls {
+        left: 50%;
+        top: auto;
+        bottom: calc(max(10px, env(safe-area-inset-bottom)) + 56px);
+        transform: translateX(-50%);
+        flex-direction: row;
+        padding: 4px;
+        gap: 3px;
+        border-radius: 10px;
+      }
+      .canvas-zoom-controls .zoom-btn { width: 32px; min-width: 32px; height: 30px; }
+    }
+    @media (max-width:420px) {
+      .canvas-toolbar { max-width: calc(100% - 14px); padding: 4px; gap: 4px; }
+      .canvas-toolbar-group > .btn,
+      .canvas-toolbar-group > select,
+      .canvas-toolbar-group > .dropdown,
+      .canvas-toolbar-group .dropdown > .btn { width: 32px; min-width: 32px; height: 32px; }
+    }
+
   </style>
 </head>
 <body>
@@ -794,7 +904,7 @@
         <button id="btnDuplicateMap" class="btn" title="Duplikat Mindmap Ini">Duplikat</button>
         <button id="btnDeleteMap" class="btn danger" title="Hapus Mindmap Ini">Hapus</button>
         <span id="saveStatus" class="save-status">✓ Tersimpan</span>
-        <button id="btnCloudSync" class="btn" title="Masuk dan sinkronkan mindmap ke cloud">☁ Sinkronisasi</button>
+        <button id="btnCloudSync" class="btn" title="Status penyimpanan cloud otomatis">☁ Cloud Otomatis</button>
       </div>
 
       <div class="tool-group">
@@ -837,6 +947,14 @@
     <!-- Workspace -->
     <main class="workspace">
       <div id="map"></div>
+      <div class="canvas-zoom-controls" role="group" aria-label="Kontrol zoom">
+        <button id="btnZoomIn" class="btn zoom-btn" type="button" title="Perbesar" aria-label="Perbesar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <button id="btnZoomOut" class="btn zoom-btn" type="button" title="Perkecil" aria-label="Perkecil">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+        </button>
+      </div>
 
       <nav class="canvas-toolbar" aria-label="Alat kanvas">
         <div class="canvas-toolbar-group" id="canvasToolbarPrimary"></div>
@@ -1069,7 +1187,7 @@
     import "mind-elixir/style";
     import { snapdom } from "@zumer/snapdom";
     import { readWorkspace, writeWorkspace } from "./src/core/offline-store.js";
-    import { cloudReady, supabase, getCloudUser, sendCloudMagicLink, signOutCloud, syncWorkspace } from "./src/core/cloud-sync.js";
+    import { cloudReady, supabase, getCloudUser, ensureAnonymousCloudUser, sendCloudMagicLink, signOutCloud, syncWorkspace } from "./src/core/cloud-sync.js";
 
 
     // Keep the header minimal and place canvas tools in a floating design toolbar.
@@ -1086,6 +1204,28 @@
     moveTo("importFileInput", "canvasToolbarMore");
     ["btnNewMap", "btnDuplicateMap", "btnDeleteMap", "btnCloudSync"].forEach(id => moveTo(id, "inspectorDocumentActions"));
     if (toolGroup && !toolGroup.children.length) toolGroup.remove();
+
+    const toolbarIcons = {
+      btnOpenAI: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/><path d="m19 15 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z"/></svg>',
+      btnToggleInspector: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>',
+      btnCenter: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>',
+      btnFit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/></svg>',
+      btnOutline: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg>',
+      btnExportMenu: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 20h16"/></svg>'
+    };
+    Object.entries(toolbarIcons).forEach(([id, svg]) => {
+      const button = document.getElementById(id);
+      if (!button) return;
+      const label = button.textContent.trim();
+      button.dataset.label = label;
+      button.innerHTML = svg;
+      button.setAttribute("aria-label", label);
+      button.title = label;
+    });
+    const zoomInButton = document.getElementById("btnZoomIn");
+    const zoomOutButton = document.getElementById("btnZoomOut");
+    if (zoomInButton) zoomInButton.addEventListener("click", () => mind.scale(Math.min(mind.scaleMax || 2, (mind.scaleVal || 1) * 1.15)));
+    if (zoomOutButton) zoomOutButton.addEventListener("click", () => mind.scale(Math.max(mind.scaleMin || 0.1, (mind.scaleVal || 1) / 1.15)));
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(error => console.warn("Offline app shell belum aktif:", error)));
@@ -1229,6 +1369,37 @@
     }
 
     let store = await loadStore();
+    let autoCloudSyncTimer = null;
+    let autoCloudSyncRunning = false;
+    let autoCloudSyncPending = false;
+    let cloudAutoEnabled = false;
+
+    function queueAutomaticCloudSave() {
+      if (!cloudReady || !cloudAutoEnabled) return;
+      clearTimeout(autoCloudSyncTimer);
+      autoCloudSyncTimer = setTimeout(async () => {
+        if (autoCloudSyncRunning) { autoCloudSyncPending = true; return; }
+        autoCloudSyncRunning = true;
+        try {
+          document.getElementById("saveStatus").textContent = "Menyimpan online...";
+          const merged = await syncWorkspace(store);
+          store = merged;
+          const snapshot = JSON.parse(JSON.stringify(store));
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+          await writeWorkspace(snapshot);
+          document.getElementById("saveStatus").textContent = "✓ Tersimpan online";
+        } catch (error) {
+          console.warn("Autosave cloud belum berhasil; salinan lokal tetap tersimpan.", error);
+          document.getElementById("saveStatus").textContent = "✓ Tersimpan offline";
+        } finally {
+          autoCloudSyncRunning = false;
+          if (autoCloudSyncPending) {
+            autoCloudSyncPending = false;
+            queueAutomaticCloudSave();
+          }
+        }
+      }, 1400);
+    }
     let selectedNode = null;
     let saveTimer = null;
 
@@ -1244,6 +1415,7 @@
         console.warn("Penyimpanan cadangan browser gagal.", error);
       }
       writeWorkspace(snapshot).then(() => {
+        queueAutomaticCloudSave();
         document.getElementById("saveStatus").textContent = "✓ Tersimpan offline";
       }).catch(error => {
         console.error("Gagal menyimpan MindFlow ke IndexedDB", error);
@@ -2108,50 +2280,64 @@ Gunakan bahasa Indonesia yang singkat dan jelas.`;
 
     async function refreshCloudButton() {
       if (!cloudReady) {
-        cloudButton.textContent = "☁ Cloud belum diatur";
-        cloudButton.title = "Tambahkan konfigurasi Supabase di Vercel untuk mengaktifkan cloud sync.";
+        cloudButton.textContent = "☁ Belum aktif";
+        cloudButton.title = "Cloud belum dikonfigurasi di Vercel.";
         return;
       }
       try {
         cloudUser = await getCloudUser();
-        cloudButton.textContent = cloudUser ? "☁ Sinkronkan" : "☁ Masuk Cloud";
-        cloudButton.title = cloudUser ? "Sinkronkan mindmap ke akun cloud" : "Masuk untuk mengaktifkan sinkronisasi cloud";
+        cloudButton.textContent = cloudUser ? (cloudUser.is_anonymous ? "☁ Otomatis" : "☁ Akun terhubung") : "☁ Mengaktifkan...";
+        cloudButton.title = cloudUser?.is_anonymous
+          ? "MindFlow menyimpan otomatis ke cloud pada perangkat ini."
+          : "Status penyimpanan cloud MindFlow.";
       } catch (error) {
         console.warn("Status akun cloud tidak dapat dibaca.", error);
         cloudButton.textContent = "☁ Cloud";
       }
     }
 
+    async function startAutomaticCloudSync() {
+      if (!cloudReady) return;
+      try {
+        cloudUser = await ensureAnonymousCloudUser();
+        cloudAutoEnabled = Boolean(cloudUser);
+        if (!cloudAutoEnabled) return;
+        const merged = await syncWorkspace(store);
+        store = merged;
+        const snapshot = JSON.parse(JSON.stringify(store));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+        await writeWorkspace(snapshot);
+        const active = getActiveMap();
+        if (active) await loadMapToCanvas(active);
+        document.getElementById("saveStatus").textContent = "✓ Tersimpan online";
+        await refreshCloudButton();
+      } catch (error) {
+        cloudAutoEnabled = false;
+        console.warn("Penyimpanan otomatis cloud belum aktif. Pastikan Anonymous Sign-Ins diaktifkan di Supabase.", error);
+        document.getElementById("saveStatus").textContent = "✓ Tersimpan offline";
+        cloudButton.title = "Aktifkan Anonymous Sign-Ins pada pengaturan Auth Supabase untuk autosave online.";
+      }
+    }
+
     async function runCloudSync() {
       if (!cloudReady) {
-        alert("Cloud sync belum diaktifkan. Admin perlu mengisi VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY pada Environment Variables Vercel, lalu membuat tabel sesuai migration di folder supabase/migrations.");
+        alert("Cloud belum dikonfigurasi. Admin perlu memeriksa pengaturan Supabase dan Environment Variables Vercel.");
         return;
       }
       try {
-        cloudUser = await getCloudUser();
-        if (!cloudUser) {
-          const email = prompt("Masukkan email MindFlow. Tautan masuk sekaligus pendaftaran akan dikirim ke email tersebut:", "cahyapanca@sekolahrelawan.org");
-          if (!email) return;
-          await sendCloudMagicLink(email.trim());
-          alert("Tautan verifikasi/masuk telah diminta untuk " + email.trim() + ". Buka email tersebut dan tekan tautannya. Jika belum memiliki akun, akun Cloud akan dibuat setelah verifikasi.");
-          return;
-        } else if (confirm("Kamu sudah masuk sebagai " + cloudUser.email + ". Keluar dari akun cloud?")) {
-          await signOutCloud();
-          cloudUser = null;
-          await refreshCloudButton();
-          return;
-        }
-
-        if (!cloudUser) return;
         cloudButton.disabled = true;
         cloudButton.textContent = "Menyinkronkan...";
         flushActiveMap();
+        if (!cloudUser) cloudUser = await ensureAnonymousCloudUser();
         const merged = await syncWorkspace(store);
         store = merged;
-        persistStore();
+        const snapshot = JSON.parse(JSON.stringify(store));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+        await writeWorkspace(snapshot);
         const active = getActiveMap();
         if (active) await loadMapToCanvas(active);
-        document.getElementById("saveStatus").textContent = "✓ Cloud tersinkron";
+        cloudAutoEnabled = true;
+        document.getElementById("saveStatus").textContent = "✓ Tersimpan online";
         await refreshCloudButton();
       } catch (error) {
         console.error("Cloud sync gagal", error);
@@ -2163,6 +2349,14 @@ Gunakan bahasa Indonesia yang singkat dan jelas.`;
     }
 
     cloudButton.addEventListener("click", runCloudSync);
+    if (supabase) {
+      supabase.auth.onAuthStateChange((_event, session) => {
+        cloudUser = session?.user || null;
+        cloudButton.textContent = cloudUser ? (cloudUser.is_anonymous ? "☁ Otomatis" : "☁ Akun terhubung") : "☁ Mengaktifkan...";
+      });
+    }
+    refreshCloudButton();
+    startAutomaticCloudSync();
     if (supabase) {
       supabase.auth.onAuthStateChange((_event, session) => {
         cloudUser = session?.user || null;
