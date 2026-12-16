@@ -890,7 +890,7 @@
     /* Discoverable top-level menus */
     .main-menu-nav { display:flex; align-items:center; gap:4px; flex:0 0 auto; }
     .main-menu { position:relative; }
-    .main-menu-trigger { display:inline-flex; align-items:center; gap:8px; min-height:36px; padding:7px 11px; border:1px solid transparent; border-radius:9px; background:transparent; color:var(--ui-text); font:600 12.5px inherit; cursor:pointer; }
+    .main-menu-trigger { display:inline-flex; align-items:center; gap:8px; min-height:36px; padding:7px 11px; border:1px solid transparent; border-radius:9px; background:transparent; color:var(--ui-text); font-family:inherit; font-size:12.5px; font-weight:600; cursor:pointer; }
     .main-menu-trigger:hover, .main-menu.open .main-menu-trigger { background:var(--ui-hover); border-color:var(--ui-border); }
     .main-menu-trigger span { color:var(--ui-muted); font-size:10px; }
     .main-menu-panel { display:none; position:absolute; top:calc(100% + 9px); left:0; width:min(290px, calc(100vw - 24px)); max-height:min(70vh,560px); overflow:auto; padding:10px; border:1px solid var(--ui-border); border-radius:13px; background:var(--ui-surface); box-shadow:0 16px 42px rgba(15,23,42,.18); z-index:80; }
@@ -904,8 +904,9 @@
     .main-menu-items .dropdown-menu { top:calc(100% + 4px); left:0; right:auto; }
     .main-menu-items input[type="file"] { max-width:100%; }
     @media(max-width:768px) {
-      .topbar { gap:7px; }
-      .main-menu-nav { order:3; width:100%; gap:6px; }
+      .topbar { gap:7px; height:auto; min-height:88px; flex:0 0 auto; flex-wrap:wrap; align-content:center; overflow:visible; }
+      .brand-group { flex:1 1 100%; width:100%; min-height:34px; }
+      .main-menu-nav { order:2; width:100%; gap:6px; }
       .main-menu { flex:0 0 auto; }
       .main-menu-trigger { min-height:32px; padding:6px 10px; font-size:12px; }
       .main-menu-panel { top:calc(100% + 5px); }
@@ -923,6 +924,17 @@
           <div class="logo-badge">✦</div>
           <span>MindFlow</span>
         </div>
+
+
+
+        <select id="mapSelector" title="Pilih Dokumen Mindmap"></select>
+        <input id="mapTitleInput" class="map-title" type="text" placeholder="Judul Mindmap..." />
+        <button id="btnNewMap" class="btn" title="Buat Mindmap Baru">+ Baru</button>
+        <button id="btnDuplicateMap" class="btn" title="Duplikat Mindmap Ini">Duplikat</button>
+        <button id="btnDeleteMap" class="btn danger" title="Hapus Mindmap Ini">Hapus</button>
+        <span id="saveStatus" class="save-status">✓ Tersimpan</span>
+        <button id="btnCloudSync" class="btn" title="Status penyimpanan cloud otomatis">☁ Cloud Otomatis</button>
+      </div>
 
         <nav class="main-menu-nav" aria-label="Menu utama">
           <div class="main-menu" id="fileMenu">
@@ -944,15 +956,6 @@
             </div>
           </div>
         </nav>
-
-        <select id="mapSelector" title="Pilih Dokumen Mindmap"></select>
-        <input id="mapTitleInput" class="map-title" type="text" placeholder="Judul Mindmap..." />
-        <button id="btnNewMap" class="btn" title="Buat Mindmap Baru">+ Baru</button>
-        <button id="btnDuplicateMap" class="btn" title="Duplikat Mindmap Ini">Duplikat</button>
-        <button id="btnDeleteMap" class="btn danger" title="Hapus Mindmap Ini">Hapus</button>
-        <span id="saveStatus" class="save-status">✓ Tersimpan</span>
-        <button id="btnCloudSync" class="btn" title="Status penyimpanan cloud otomatis">☁ Cloud Otomatis</button>
-      </div>
 
       <div class="tool-group">
         <button id="btnOpenAI" class="btn ai-btn">✨ AI Gemini</button>
