@@ -1225,6 +1225,16 @@
     </div>
   </div>
 
+  <div id="outlineCreateModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header"><span>✦ Buat Mindmap dari Outline</span><button class="btn close-modal" type="button">✕</button></div>
+      <p class="ai-note">Tempel outline dengan bullet, nomor, atau heading. Gunakan indentasi untuk menentukan tingkat cabang.</p>
+      <input id="outlineRootTitle" class="text-area" style="min-height:42px;margin-bottom:10px" placeholder="Judul utama (opsional)" />
+      <textarea id="outlineSource" class="text-area" style="min-height:240px" placeholder="# Rencana Kegiatan&#10;- Persiapan&#10;  - Tentukan tujuan&#10;  - Susun anggaran&#10;- Pelaksanaan&#10;  - Pembagian tugas"></textarea>
+      <div class="input-row" style="justify-content:flex-end;margin-top:12px"><button id="btnCreateFromOutline" class="btn primary" type="button">Buat Mindmap</button></div>
+    </div>
+  </div>
+
   <!-- Modal Outline Markdown -->
   <div id="outlineModal" class="modal-backdrop">
     <div class="modal">
@@ -1259,6 +1269,12 @@
     ["layoutSelect", "themeSelect"].forEach(id => moveTo(id, "viewCanvasItems"));
     ["btnCenter", "btnFit", "btnOutline"].forEach(id => moveTo(id, "viewActionItems"));
     ["btnNewMap", "btnDuplicateMap", "btnDeleteMap", "btnCloudSync"].forEach(id => moveTo(id, "fileDocumentItems"));
+    const outlineCreateButton = document.createElement("button");
+    outlineCreateButton.type = "button";
+    outlineCreateButton.className = "btn";
+    outlineCreateButton.id = "btnCreateFromOutlineOpen";
+    outlineCreateButton.textContent = "Buat mindmap dari outline";
+    document.getElementById("fileDocumentItems")?.appendChild(outlineCreateButton);
     const exportMenu = document.getElementById("btnExportMenu")?.closest(".dropdown");
     if (exportMenu) document.getElementById("fileTransferItems")?.appendChild(exportMenu);
     moveTo("importFileInput", "fileTransferItems");
@@ -2608,6 +2624,49 @@ Gunakan bahasa Indonesia yang singkat dan jelas.`;
       document.getElementById("mdPreview").textContent = nodeToMarkdown(mind.getData().nodeData);
       outlineModal.classList.add("open");
     });
+    const outlineCreateModal = document.getElementById("outlineCreateModal");
+    document.getElementById("btnCreateFromOutlineOpen").addEventListener("click", () => {
+      document.getElementById("outlineSource").value = "";
+      document.getElementById("outlineRootTitle").value = "";
+      outlineCreateModal.classList.add("open");
+    });
+    document.getElementById("btnCreateFromOutline").addEventListener("click", async () => {
+      const raw = document.getElementById("outlineSource").value;
+      const titleInput = document.getElementById("outlineRootTitle").value.trim();
+      const lines = raw.split(/\r?\n/).map(line => line.replace(/\t/g, "  ")).filter(line => line.trim());
+      if (!lines.length) { alert("Tempel outline terlebih dahulu."); return; }
+      const clean = line => line.trim().replace(/^(?:[-*+•]|\d+[.)]|#+)\s*/, "").replace(/\*\*/g, "").trim();
+      const rootTitle = titleInput || clean(lines[0]) || "Ide Utama";
+      const root = { topic: rootTitle, id: genId(), children: [] };
+      const stack = [{ depth: -1, node: root }];
+      let first = true;
+      for (const line of lines) {
+        const topic = clean(line);
+        if (!topic) continue;
+        if (first && topic === rootTitle) { first = false; continue; }
+        first = false;
+        const indent = (line.match(/^\s*/) || [""])[0].replace(/\t/g, "  ").length;
+        const heading = (line.match(/^\s*(#+)\s*/) || [null, ""])[1].length;
+        const hasBullet = /^\s*(?:[-*+•]|\d+[.)])\s*/.test(line);
+        const depth = heading ? heading - 1 : Math.floor(indent / 2) + (hasBullet ? 1 : 0);
+        const node = { topic, id: genId(), children: [] };
+        while (stack.length > 1 && stack[stack.length - 1].depth >= depth) stack.pop();
+        stack[stack.length - 1].node.children.push(node);
+        stack.push({ depth, node });
+      }
+      if (!root.children.length) { alert("Outline belum memiliki cabang. Tambahkan bullet atau baris di bawah judul."); return; }
+      flushActiveMap();
+      const newId = "map-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
+      const data = MindElixir.new(rootTitle);
+      data.nodeData = root;
+      const newMap = { id: newId, title: rootTitle.slice(0, 80), layout: "side", themeKey: getActiveMap().themeKey || "light", updatedAt: Date.now(), data };
+      store.maps.unshift(newMap);
+      store.activeId = newId;
+      persistStore();
+      outlineCreateModal.classList.remove("open");
+      await loadMapToCanvas(newMap);
+    });
+
 
     document.getElementById("btnCopyMd").addEventListener("click", async () => {
       const text = document.getElementById("mdPreview").textContent;
@@ -2622,6 +2681,7 @@ Gunakan bahasa Indonesia yang singkat dan jelas.`;
         if (e.target === el || el.classList.contains("close-modal")) {
           shortcutsModal.classList.remove("open");
           outlineModal.classList.remove("open");
+          outlineCreateModal.classList.remove("open");
           aiModal.classList.remove("open");
         }
       });
