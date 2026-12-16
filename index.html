@@ -1268,6 +1268,8 @@
     if (viewSection) viewSection.style.display = "none";
     // Long-press Gemini to reveal the secondary menu; a normal tap still opens Gemini.
     const mainMenu = document.getElementById("mainMenu");
+    // Lepaskan popup dari canvas-toolbar yang memakai transform agar position:fixed benar-benar mengacu ke viewport.
+    if (mainMenu && mainMenu.parentElement !== document.body) document.body.appendChild(mainMenu);
     const geminiButton = document.getElementById("btnOpenAI");
     let menuHoldTimer = null;
     let menuOpenedByHold = false;
