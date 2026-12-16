@@ -721,7 +721,7 @@
       .canvas-toolbar-group { flex-direction:row; gap:5px; }
       .main-menu-nav { gap:3px; }
       .main-menu-trigger { min-height:36px; padding:6px 9px; font-size:11.5px; }
-      .main-menu-panel { bottom:calc(100% + 8px); top:auto; }
+      .main-menu-panel { top:calc(100% + 8px); bottom:auto; left:auto; right:0; }
       .canvas-toolbar-group > .btn,
       .canvas-toolbar-group > select,
       .canvas-toolbar-group > .dropdown,
@@ -898,7 +898,7 @@
     .main-menu-trigger { display:inline-flex; align-items:center; gap:8px; min-height:36px; padding:7px 11px; border:1px solid transparent; border-radius:9px; background:transparent; color:var(--ui-text); font-family:inherit; font-size:12.5px; font-weight:600; cursor:pointer; }
     .main-menu-trigger:hover, .main-menu.open .main-menu-trigger { background:var(--ui-hover); border-color:var(--ui-border); }
     .main-menu-trigger span { color:var(--ui-muted); font-size:10px; }
-    .main-menu-panel { display:none; position:absolute; top:auto; bottom:calc(100% + 9px); left:0; width:min(290px, calc(100vw - 24px)); max-height:min(70vh,560px); overflow:auto; padding:10px; border:1px solid var(--ui-border); border-radius:13px; background:var(--ui-surface); box-shadow:0 16px 42px rgba(15,23,42,.18); z-index:80; }
+    .main-menu-panel { display:none; position:absolute; top:calc(100% + 9px); bottom:auto; right:0; left:auto; width:min(320px, calc(100vw - 24px)); max-height:min(70vh,560px); overflow:auto; padding:10px; border:1px solid var(--ui-border); border-radius:13px; background:var(--ui-surface); box-shadow:0 16px 42px rgba(15,23,42,.18); z-index:80; }
     .main-menu.open .main-menu-panel { display:block; }
     .main-menu-caption { padding:7px 8px 5px; color:var(--ui-muted); font-size:10px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
     .main-menu-items { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
@@ -978,6 +978,21 @@
 
         <button id="btnToggleInspector" class="btn active" title="Buka/Tutup Panel Gaya">🎨 Gaya</button>
       </div>
+      <nav class="main-menu-nav" aria-label="Menu utama">
+        <div class="main-menu" id="mainMenu">
+          <button class="main-menu-trigger" type="button" aria-expanded="false" aria-haspopup="true">☰ Menu <span>▾</span></button>
+          <div class="main-menu-panel" id="mainMenuPanel">
+            <div class="main-menu-caption">File · Dokumen</div>
+            <div class="main-menu-items" id="fileDocumentItems"></div>
+            <div class="main-menu-caption">File · Ekspor & impor</div>
+            <div class="main-menu-items" id="fileTransferItems"></div>
+            <div class="main-menu-caption">Tampilan · Susunan & tema</div>
+            <div class="main-menu-items" id="viewCanvasItems"></div>
+            <div class="main-menu-caption">Tampilan · Kanvas</div>
+            <div class="main-menu-items" id="viewActionItems"></div>
+          </div>
+        </div>
+      </nav>
     </header>
 
     <!-- Workspace -->
@@ -992,33 +1007,8 @@
         </button>
       </div>
 
-      <nav class="canvas-toolbar" aria-label="Alat kanvas">
+      <nav class="canvas-toolbar" aria-label="Akses Gemini">
         <div class="canvas-toolbar-group" id="canvasToolbarPrimary"></div>
-        <div class="canvas-toolbar-divider"></div>
-        <nav class="main-menu-nav" aria-label="Menu utama">
-          <div class="main-menu" id="fileMenu">
-            <button class="main-menu-trigger" type="button" aria-expanded="false">File <span>▾</span></button>
-            <div class="main-menu-panel" id="fileMenuPanel">
-              <div class="main-menu-caption">Dokumen</div>
-              <div class="main-menu-items" id="fileDocumentItems"></div>
-              <div class="main-menu-caption">Ekspor & impor</div>
-              <div class="main-menu-items" id="fileTransferItems"></div>
-            </div>
-          </div>
-          <div class="main-menu" id="viewMenu">
-            <button class="main-menu-trigger" type="button" aria-expanded="false">Tampilan <span>▾</span></button>
-            <div class="main-menu-panel" id="viewMenuPanel">
-              <div class="main-menu-caption">Susunan & tema</div>
-              <div class="main-menu-items" id="viewCanvasItems"></div>
-              <div class="main-menu-caption">Kanvas</div>
-              <div class="main-menu-items" id="viewActionItems"></div>
-            </div>
-          </div>
-        </nav>
-        <div class="canvas-toolbar-divider"></div>
-        <div class="canvas-toolbar-group canvas-toolbar-more" id="canvasToolbarMore">
-          <span class="canvas-toolbar-label">Ekspor</span>
-        </div>
       </nav>
 
       <!-- Right Inspector Sidebar -->
@@ -1254,7 +1244,8 @@
       const target = document.getElementById(targetId);
       if (el && target) target.appendChild(el);
     };
-    ["btnOpenAI", "btnToggleInspector"].forEach(id => moveTo(id, "canvasToolbarPrimary"));
+    moveTo("btnOpenAI", "canvasToolbarPrimary");
+    moveTo("btnToggleInspector", "viewActionItems");
     ["layoutSelect", "themeSelect"].forEach(id => moveTo(id, "viewCanvasItems"));
     ["btnCenter", "btnFit", "btnOutline"].forEach(id => moveTo(id, "viewActionItems"));
     ["btnNewMap", "btnDuplicateMap", "btnDeleteMap", "btnCloudSync"].forEach(id => moveTo(id, "fileDocumentItems"));
@@ -1265,7 +1256,7 @@
     if (documentSection) documentSection.style.display = "none";
     const viewSection = document.getElementById("inspectorToolsSection");
     if (viewSection) viewSection.style.display = "none";
-    // Top-level menu interactions: close other menus and dismiss on outside click.
+    // Single top-level menu: open below the header and dismiss on outside click.
     document.querySelectorAll(".main-menu-trigger").forEach(trigger => {
       trigger.addEventListener("click", (event) => {
         event.stopPropagation();
