@@ -428,6 +428,42 @@
     }
     .ai-status.info { display: block; background: var(--ui-accent-soft); color: var(--ui-accent); }
     .ai-status.error { display: block; background: rgba(239, 68, 68, 0.14); color: #ef4444; }
+    .ai-progress-wrap { display:grid; gap:9px; margin-top:9px; }
+    .ai-progress-head { display:flex; align-items:center; justify-content:space-between; gap:12px; color:var(--ui-muted); font-size:11.5px; }
+    .ai-progress-track { height:7px; overflow:hidden; border-radius:999px; background:var(--ui-border); }
+    .ai-progress-bar { width:38%; height:100%; border-radius:inherit; background:linear-gradient(90deg,var(--ui-accent),#38bdf8); animation:ai-progress-move 1.35s ease-in-out infinite; }
+    @keyframes ai-progress-move { 0% { transform:translateX(-110%); } 100% { transform:translateX(290%); } }
+    .ai-status.info { padding:12px 13px; }
+    .ai-status.error { padding:10px 12px; }
+    .inspector-tools-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .inspector-tools-grid > * { min-width:0; width:100%; }
+    .inspector-tools-grid select { max-width:100%; }
+    .inspector-doc-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .inspector-doc-actions > * { min-width:0; width:100%; }
+    .inspector .dropdown { width:100%; }
+    .inspector .dropdown > .btn { width:100%; justify-content:center; }
+    .inspector .dropdown-menu { left:0; right:auto; }
+    .topbar { align-items:center; }
+    .brand-group { flex-wrap:wrap; min-width:0; }
+    .brand-group .logo { flex:0 0 auto; }
+    .brand-group #mapSelector, .brand-group #mapTitleInput { max-width:min(220px,25vw); }
+    @media (max-width:768px) {
+      .topbar { max-height:none; overflow:visible; display:block; padding:8px 10px; }
+      .brand-group { display:flex; width:100%; align-items:center; flex-wrap:nowrap; gap:7px; overflow-x:auto; }
+      .brand-group > * { flex:0 0 auto; }
+      .brand-group #mapSelector { max-width:145px; }
+      .brand-group #mapTitleInput { max-width:125px; }
+      .brand-group #btnOpenAI, .brand-group #btnToggleInspector { min-height:36px; padding:7px 9px; }
+      .tool-group { display:none !important; }
+      .inspector-tools-grid, .inspector-doc-actions { grid-template-columns:1fr 1fr; }
+      .ai-progress-head { font-size:11px; }
+    }
+    @media (min-width:769px) {
+      .topbar { flex-wrap:wrap; row-gap:8px; }
+      .brand-group { flex:1 1 100%; }
+      .inspector-tools-grid { grid-template-columns:1fr; }
+    }
+
 
     @media (max-width: 768px) {
       #app { height: 100dvh; }
@@ -656,7 +692,16 @@
           <span class="inspector-heading">Panel Gaya & Node</span>
           <button id="btnCloseInspector" class="btn" type="button" aria-label="Tutup panel">✕</button>
         </div>
-        <div id="inspectorEmpty" class="empty-state">
+  
+        <div class="ins-section" id="inspectorToolsSection">
+          <div class="ins-title">Tampilan Kanvas</div>
+          <div class="inspector-tools-grid" id="inspectorToolsGrid"></div>
+        </div>
+        <div class="ins-section" id="inspectorDocumentSection">
+          <div class="ins-title">Dokumen & Sinkronisasi</div>
+          <div class="inspector-doc-actions" id="inspectorDocumentActions"></div>
+        </div>
+      <div id="inspectorEmpty" class="empty-state">
           <strong>Pilih satu node</strong> di kanvas untuk mengubah warna, teks, ikon, atau klik <strong>✨ AI Gemini</strong> untuk membuat mindmap otomatis!<br><br>
           Tip: <strong>Tab</strong> = anak cabang, <strong>Enter</strong> = sejajar, <strong>Klik Kanan</strong> = Link & Summary.
         </div>
@@ -854,6 +899,26 @@
     import { snapdom } from "@zumer/snapdom";
     import { readWorkspace, writeWorkspace } from "./src/core/offline-store.js";
     import { cloudReady, supabase, getCloudUser, signInOrCreate, signOutCloud, syncWorkspace } from "./src/core/cloud-sync.js";
+
+
+    // Keep the main header focused; secondary tools live in the inspector panel.
+    const brandGroup = document.querySelector(".brand-group");
+    const toolGroup = document.querySelector(".tool-group");
+    const moveTo = (id, targetId) => {
+      const el = document.getElementById(id);
+      const target = document.getElementById(targetId);
+      if (el && target) target.appendChild(el);
+    };
+    ["btnOpenAI", "btnToggleInspector"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el && brandGroup) brandGroup.appendChild(el);
+    });
+    ["layoutSelect", "themeSelect", "btnCenter", "btnFit", "btnOutline"].forEach(id => moveTo(id, "inspectorToolsGrid"));
+    const exportMenu = document.getElementById("btnExportMenu")?.closest(".dropdown");
+    if (exportMenu) document.getElementById("inspectorToolsGrid")?.appendChild(exportMenu);
+    moveTo("importFileInput", "inspectorToolsGrid");
+    ["btnNewMap", "btnDuplicateMap", "btnDeleteMap", "btnCloudSync"].forEach(id => moveTo(id, "inspectorDocumentActions"));
+    if (toolGroup && !toolGroup.children.length) toolGroup.remove();
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(error => console.warn("Offline app shell belum aktif:", error)));
@@ -1608,11 +1673,35 @@
     }
     checkGeminiService();
 
+    let aiProgressTimer = null;
+    let aiProgressStartedAt = 0;
     function setAiStatus(type, msg) {
+      if (aiProgressTimer) {
+        clearInterval(aiProgressTimer);
+        aiProgressTimer = null;
+      }
       aiStatusBox.className = "ai-status " + type;
-      aiStatusBox.textContent = msg;
-      if (!type) aiStatusBox.style.display = "none";
-      else aiStatusBox.style.display = "block";
+      aiStatusBox.style.display = type ? "block" : "none";
+      aiStatusBox.replaceChildren();
+      if (!type) return;
+
+      const message = document.createElement("div");
+      message.className = "ai-status-message";
+      message.textContent = msg;
+      aiStatusBox.appendChild(message);
+
+      if (type === "info") {
+        const progress = document.createElement("div");
+        progress.className = "ai-progress-wrap";
+        progress.innerHTML = '<div class="ai-progress-head"><span>Gemini sedang memproses permintaan</span><span id="aiElapsed">0 dtk</span></div><div class="ai-progress-track" role="progressbar" aria-label="Gemini sedang bekerja"><div class="ai-progress-bar"></div></div>';
+        aiStatusBox.appendChild(progress);
+        aiProgressStartedAt = Date.now();
+        const elapsed = progress.querySelector("#aiElapsed");
+        aiProgressTimer = setInterval(() => {
+          const seconds = Math.floor((Date.now() - aiProgressStartedAt) / 1000);
+          elapsed.textContent = seconds < 60 ? seconds + " dtk" : Math.floor(seconds / 60) + " mnt " + (seconds % 60) + " dtk";
+        }, 1000);
+      }
     }
 
     function genId() {
@@ -1661,7 +1750,7 @@
           signal: controller.signal
         });
       } catch (error) {
-        if (error.name === "AbortError") throw new Error("Permintaan Gemini melewati batas 60 detik. Coba lagi.");
+        if (error.name === "AbortError") throw new Error("Permintaan Gemini melewati batas 35 detik. Coba lagi.");
         throw new Error("Tidak dapat terhubung ke layanan Gemini. Periksa koneksi internet.");
       } finally {
         clearTimeout(timeoutId);
