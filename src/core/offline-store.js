@@ -2,6 +2,9 @@ const DB_NAME = "mindflow-offline";
 const DB_VERSION = 1;
 const STORE_NAME = "workspace";
 
+// Serialize writes so an older save cannot finish after and overwrite a newer deletion.
+let writeQueue = Promise.resolve();
+
 function openDatabase() {
   return new Promise((resolve, reject) => {
     if (!("indexedDB" in globalThis)) {
@@ -34,17 +37,22 @@ export async function readWorkspace() {
   }
 }
 
-export async function writeWorkspace(value) {
-  const db = await openDatabase();
-  try {
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, "readwrite");
-      tx.objectStore(STORE_NAME).put({ id: "primary", value, savedAt: Date.now() });
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error || new Error("Gagal menyimpan data offline."));
-      tx.onabort = () => reject(tx.error || new Error("Penyimpanan offline dibatalkan."));
-    });
-  } finally {
-    db.close();
-  }
+export function writeWorkspace(value) {
+  const snapshot = JSON.parse(JSON.stringify(value));
+  const write = async () => {
+    const db = await openDatabase();
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).put({ id: "primary", value: snapshot, savedAt: Date.now() });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error || new Error("Gagal menyimpan data offline."));
+        tx.onabort = () => reject(tx.error || new Error("Penyimpanan offline dibatalkan."));
+      });
+    } finally {
+      db.close();
+    }
+  };
+  writeQueue = writeQueue.catch(() => {}).then(write);
+  return writeQueue;
 }
