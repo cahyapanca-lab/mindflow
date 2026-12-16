@@ -901,7 +901,7 @@
     .main-menu-trigger { display:inline-flex; align-items:center; gap:8px; min-height:36px; padding:7px 11px; border:1px solid transparent; border-radius:9px; background:transparent; color:var(--ui-text); font-family:inherit; font-size:12.5px; font-weight:600; cursor:pointer; }
     .main-menu-trigger:hover, .main-menu.open .main-menu-trigger { background:var(--ui-hover); border-color:var(--ui-border); }
     .main-menu-trigger span { color:var(--ui-muted); font-size:10px; }
-    .main-menu-panel { display:none; position:absolute; top:calc(100% + 9px); bottom:auto; right:0; left:auto; width:min(320px, calc(100vw - 24px)); max-height:min(70vh,560px); overflow:auto; padding:10px; border:1px solid var(--ui-border); border-radius:13px; background:var(--ui-surface); box-shadow:0 16px 42px rgba(15,23,42,.18); z-index:80; }
+    .main-menu-panel { display:none; position:absolute; top:auto; bottom:calc(100% + 10px); right:auto; left:50%; transform:translateX(-50%); width:min(320px, calc(100vw - 24px)); max-height:min(70vh,560px); overflow:auto; padding:10px; border:1px solid var(--ui-border); border-radius:13px; background:var(--ui-surface); box-shadow:0 16px 42px rgba(15,23,42,.18); z-index:80; }
     .main-menu.open .main-menu-panel { display:block; }
     .main-menu-caption { padding:7px 8px 5px; color:var(--ui-muted); font-size:10px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
     .main-menu-items { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
