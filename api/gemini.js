@@ -53,10 +53,10 @@ export default async function handler(req, res) {
   }
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 55000);
+  const timeout = setTimeout(() => controller.abort(), 30000);
   try {
-    const upstream = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+    const requestModel = async (modelName, signal) => fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
       {
         method: "POST",
         headers: {
@@ -65,11 +65,23 @@ export default async function handler(req, res) {
         },
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: "application/json" }
+          generationConfig: {
+            responseMimeType: "application/json",
+            maxOutputTokens: 2048,
+            temperature: 0.35
+          }
         }),
-        signal: controller.signal
+        signal
       }
     );
+
+    let upstream = await requestModel(model, controller.signal);
+    let usedModel = model;
+    if (upstream.status === 503 && model !== "gemini-3.5-flash-lite") {
+      console.warn("[Gemini] Primary model busy; trying Flash-Lite fallback.");
+      usedModel = "gemini-3.5-flash-lite";
+      upstream = await requestModel(usedModel, controller.signal);
+    }
 
     const data = await upstream.json().catch(() => ({}));
     if (!upstream.ok) {
@@ -77,7 +89,7 @@ export default async function handler(req, res) {
       const upstreamStatus = String(data?.error?.status || "");
       console.error("[Gemini] Upstream request failed:", {
         httpStatus: upstream.status,
-        model,
+        model: usedModel,
         status: upstreamStatus,
         message: upstreamMessage
       });
@@ -86,7 +98,7 @@ export default async function handler(req, res) {
           ? `Google Gemini menolak permintaan (HTTP ${upstream.status}): ${upstreamMessage}`
           : `Google Gemini gagal memproses permintaan (HTTP ${upstream.status}).`,
         code: upstreamStatus || undefined,
-        model
+        model: usedModel
       });
     }
 
@@ -100,7 +112,7 @@ export default async function handler(req, res) {
           : "Gemini tidak mengembalikan hasil. Coba lagi dengan instruksi yang lebih singkat."
       });
     }
-    return send(res, 200, { text });
+    return send(res, 200, { text, model: usedModel });
   } catch (error) {
     console.error("[Gemini] Request exception:", {
       name: error?.name || "Error",
