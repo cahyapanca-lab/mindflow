@@ -17,6 +17,15 @@ export async function getCloudUser() {
   return data?.user ?? null;
 }
 
+export async function sendCloudMagicLink(email) {
+  if (!supabase) throw new Error("Cloud belum dikonfigurasi. Tambahkan VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY di Vercel.");
+  const { error } = await supabase.auth.signInWithOtp({
+    email,
+    options: { shouldCreateUser: true }
+  });
+  if (error) throw error;
+}
+
 export async function signInOrCreate(email, password, createAccount = false) {
   if (!supabase) throw new Error("Cloud belum dikonfigurasi. Tambahkan VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY di Vercel.");
   const result = createAccount
