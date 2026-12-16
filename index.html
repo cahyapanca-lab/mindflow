@@ -200,6 +200,8 @@
 
     /* Right Inspector Sidebar */
     .inspector {
+      flex: 0 0 280px;
+      min-width: 0;
       width: 280px;
       background: var(--ui-bg);
       backdrop-filter: blur(12px);
@@ -213,11 +215,27 @@
       transition: width 0.2s ease, padding 0.2s ease;
     }
     .inspector.collapsed {
+      flex-basis: 0;
       width: 0;
+      min-width: 0;
       padding: 0;
       border-left: none;
       overflow: hidden;
+      pointer-events: none;
     }
+    .inspector-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--ui-border);
+    }
+    .inspector-heading {
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .inspector-scrim { display: none; }
 
     .ins-section {
       display: flex;
@@ -435,19 +453,42 @@
       input.map-title { width: 125px; min-width: 100px; }
       select, button.btn { min-height: 34px; }
       .save-status { white-space: nowrap; }
+      .inspector-scrim {
+        display: block;
+        position: absolute;
+        inset: 0;
+        z-index: 39;
+        background: rgba(15, 23, 42, .22);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity .2s ease;
+      }
+      .workspace.inspector-open .inspector-scrim {
+        opacity: 1;
+        pointer-events: auto;
+      }
       .inspector {
         position: absolute;
         right: 8px;
         top: 8px;
         bottom: 8px;
-        width: min(320px, calc(100vw - 16px));
+        flex: none;
+        width: min(340px, calc(100vw - 16px));
         max-width: calc(100vw - 16px);
         border: 1px solid var(--ui-border);
         border-radius: 14px;
         box-shadow: 0 12px 36px rgba(15,23,42,.22);
         z-index: 40;
       }
-      .inspector.collapsed { width: 0; padding: 0; border: 0; }
+      .inspector.collapsed {
+        width: min(340px, calc(100vw - 16px));
+        padding: 14px;
+        border: 1px solid var(--ui-border);
+        transform: translateX(calc(100% + 16px));
+        pointer-events: none;
+      }
+      .inspector { transition: transform .22s ease; }
+      .workspace.inspector-open .inspector { transform: translateX(0); }
       .modal-backdrop { padding: 10px; }
       .modal {
         max-height: min(88dvh, 760px);
@@ -529,7 +570,12 @@
       <div id="map"></div>
 
       <!-- Right Inspector Sidebar -->
+      <div id="inspectorScrim" class="inspector-scrim" aria-hidden="true"></div>
       <aside id="inspector" class="inspector">
+        <div class="inspector-header">
+          <span class="inspector-heading">Panel Gaya & Node</span>
+          <button id="btnCloseInspector" class="btn" type="button" aria-label="Tutup panel">✕</button>
+        </div>
         <div id="inspectorEmpty" class="empty-state">
           <strong>Pilih satu node</strong> di kanvas untuk mengubah warna, teks, ikon, atau klik <strong>✨ AI Gemini</strong> untuk membuat mindmap otomatis!<br><br>
           Tip: <strong>Tab</strong> = anak cabang, <strong>Enter</strong> = sejajar, <strong>Klik Kanan</strong> = Link & Summary.
@@ -621,6 +667,20 @@
     </div>
   </div>
 
+  <!-- First-run onboarding -->
+  <div id="welcomeModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header"><span>Selamat datang di MindFlow</span></div>
+      <p class="ai-note">Mulai dari ruang kosong atau pilih template yang bisa langsung kamu ubah.</p>
+      <div class="ai-box">
+        <button class="btn primary" data-start-template="blank">＋ Mulai dari Kanvas Kosong</button>
+        <button class="btn" data-start-template="project">🚀 Perencanaan Proyek</button>
+        <button class="btn" data-start-template="study">📚 Catatan Belajar</button>
+        <button class="btn" data-start-template="meeting">🗒️ Agenda Rapat</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal AI Gemini -->
   <div id="aiModal" class="modal-backdrop">
     <div class="modal">
@@ -629,21 +689,19 @@
         <button class="btn close-modal">✕</button>
       </div>
 
-      <!-- API Key Config -->
+      <!-- Shared Gemini service -->
       <div class="ai-box">
-        <div class="ins-title">1. Pengaturan Gemini API Key (Gratis)</div>
+        <div class="ins-title">Gemini AI untuk semua pengguna</div>
+        <p id="geminiServiceStatus" class="ai-note">Memeriksa konfigurasi layanan Gemini...</p>
         <div class="input-row">
-          <input id="geminiKeyInput" class="text-input" type="password" placeholder="Tempel API Key dari Google AI Studio..." />
-          <button id="btnToggleKeyVis" class="btn" title="Lihat/Sembunyikan">👁️</button>
           <select id="geminiModelSelect" title="Pilih Model Gemini">
-            <option value="gemini-3.8-flash">Gemini 3.8 Flash (Cerdas)</option>
-            <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (Cepat)</option>
+            <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
+            <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite</option>
           </select>
         </div>
         <p class="ai-note">
-          Belum punya key? Ambil gratis tanpa kartu kredit di
-          <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a>.
-          Key disimpan di browser ini, bukan di GitHub. Jangan gunakan perangkat umum dan hapus key setelah selesai jika perangkat dipakai bersama.
+          API Key dikelola admin di Environment Variables Vercel dengan nama <strong>GEMINI_API_KEY</strong>.
+          Kunci disimpan di server dan tidak dibagikan ke browser pengguna.
         </p>
       </div>
 
@@ -824,7 +882,7 @@
 
     // --- 3. Penyimpanan Multi-Map ---
     const STORAGE_KEY = "mindflow_workspace_v1";
-    const GEMINI_KEY_STORAGE = "mindflow_gemini_key";
+    let needsOnboarding = false;
 
     async function loadStore() {
       try {
@@ -843,16 +901,17 @@
         }
       } catch (e) { console.warn("Gagal load storage", e); }
 
+      needsOnboarding = true;
       const initialId = "map-" + Date.now();
       return {
         activeId: initialId,
         maps: [{
           id: initialId,
-          title: "Proyek Website Impian",
+          title: "Mindmap Baru",
           layout: "side",
           themeKey: "light",
           updatedAt: Date.now(),
-          data: createSampleData()
+          data: MindElixir.new("Ide Utama")
         }]
       };
     }
@@ -1147,9 +1206,23 @@
 
     const inspector = document.getElementById("inspector");
     const btnToggleInspector = document.getElementById("btnToggleInspector");
+    const workspaceEl = document.querySelector(".workspace");
+    const inspectorScrim = document.getElementById("inspectorScrim");
+    function setInspectorOpen(open) {
+      inspector.classList.toggle("collapsed", !open);
+      workspaceEl.classList.toggle("inspector-open", open && window.matchMedia("(max-width: 768px)").matches);
+      btnToggleInspector.classList.toggle("active", open);
+      btnToggleInspector.setAttribute("aria-expanded", String(open));
+      btnToggleInspector.title = open ? "Tutup Panel Gaya" : "Buka Panel Gaya";
+    }
+    btnToggleInspector.setAttribute("aria-expanded", "true");
     btnToggleInspector.addEventListener("click", () => {
-      inspector.classList.toggle("collapsed");
-      btnToggleInspector.classList.toggle("active", !inspector.classList.contains("collapsed"));
+      setInspectorOpen(inspector.classList.contains("collapsed"));
+    });
+    document.getElementById("btnCloseInspector").addEventListener("click", () => setInspectorOpen(false));
+    inspectorScrim.addEventListener("click", () => setInspectorOpen(false));
+    window.addEventListener("resize", () => {
+      workspaceEl.classList.toggle("inspector-open", !inspector.classList.contains("collapsed") && window.matchMedia("(max-width: 768px)").matches);
     });
 
     document.getElementById("actAddChild").addEventListener("click", async () => {
@@ -1262,27 +1335,22 @@
 
     // --- 8. Integrasi Gemini AI ---
     const aiModal = document.getElementById("aiModal");
-    const geminiKeyInput = document.getElementById("geminiKeyInput");
     const geminiModelSelect = document.getElementById("geminiModelSelect");
     const aiStatusBox = document.getElementById("aiStatusBox");
+    const geminiServiceStatus = document.getElementById("geminiServiceStatus");
 
-    try {
-      geminiKeyInput.value = localStorage.getItem(GEMINI_KEY_STORAGE) || "";
-    } catch (error) {
-      console.warn("Penyimpanan API key tidak tersedia di browser ini.", error);
-    }
-    geminiKeyInput.addEventListener("input", () => {
+    async function checkGeminiService() {
       try {
-        if (geminiKeyInput.value.trim()) localStorage.setItem(GEMINI_KEY_STORAGE, geminiKeyInput.value.trim());
-        else localStorage.removeItem(GEMINI_KEY_STORAGE);
-      } catch (error) {
-        setAiStatus("error", "Browser tidak mengizinkan penyimpanan API key. Kamu masih bisa menggunakannya selama halaman terbuka.");
+        const response = await fetch("/api/gemini", { method: "GET", headers: { "Accept": "application/json" } });
+        const result = await response.json();
+        geminiServiceStatus.textContent = result.configured
+          ? "✓ Gemini AI aktif. Semua pengguna dapat memakai layanan bersama."
+          : "Gemini AI belum diaktifkan. Admin perlu menambahkan GEMINI_API_KEY di Vercel.";
+      } catch {
+        geminiServiceStatus.textContent = "Status Gemini belum dapat diperiksa. Pastikan aplikasi terhubung ke internet.";
       }
-    });
-
-    document.getElementById("btnToggleKeyVis").addEventListener("click", () => {
-      geminiKeyInput.type = geminiKeyInput.type === "password" ? "text" : "password";
-    });
+    }
+    checkGeminiService();
 
     function setAiStatus(type, msg) {
       aiStatusBox.className = "ai-status " + type;
@@ -1325,51 +1393,31 @@
     }
 
     async function callGeminiJSON(promptText) {
-      const apiKey = geminiKeyInput.value.trim();
-      if (!apiKey) {
-        throw new Error("Masukkan Gemini API Key terlebih dahulu di kotak bagian atas.");
-      }
       const model = geminiModelSelect.value;
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 60000);
       let res;
       try {
-        res = await fetch(url, {
+        res = await fetch("/api/gemini", {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": apiKey
-          },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: promptText }] }],
-            generationConfig: {
-              responseMimeType: "application/json"
-            }
-          }),
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({ model, prompt: promptText }),
           signal: controller.signal
         });
       } catch (error) {
         if (error.name === "AbortError") throw new Error("Permintaan Gemini melewati batas 60 detik. Coba lagi.");
-        throw new Error("Tidak dapat terhubung ke Gemini. Periksa koneksi internet.");
+        throw new Error("Tidak dapat terhubung ke layanan Gemini. Periksa koneksi internet.");
       } finally {
         clearTimeout(timeoutId);
       }
 
       let json;
-      try {
-        json = await res.json();
-      } catch {
-        throw new Error("Respons Gemini tidak dapat dibaca. Coba lagi.");
-      }
-      if (!res.ok) {
-        throw new Error(json?.error?.message || `Error HTTP ${res.status}`);
-      }
+      try { json = await res.json(); }
+      catch { throw new Error("Respons layanan Gemini tidak dapat dibaca."); }
+      if (!res.ok) throw new Error(json?.error || `Layanan Gemini gagal (HTTP ${res.status}).`);
 
-      const textOut = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+      const textOut = json?.text;
       if (!textOut) throw new Error("Gemini tidak mengembalikan teks.");
-
       const cleaned = textOut.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
       return JSON.parse(cleaned);
     }
@@ -1452,12 +1500,6 @@ Aturan: Teks di "topic" harus singkat, padat, dan jelas (maks 6-8 kata per node)
       if (!selectedNode) {
         aiModal.classList.add("open");
         setAiStatus("error", "Klik salah satu node di kanvas terlebih dahulu sebelum mengembangkan cabang.");
-        return;
-      }
-
-      if (!geminiKeyInput.value.trim()) {
-        aiModal.classList.add("open");
-        setAiStatus("error", "Masukkan Gemini API Key kamu dulu ya.");
         return;
       }
 
@@ -1756,8 +1798,49 @@ Gunakan bahasa Indonesia yang singkat dan jelas.`;
       });
     });
 
-    // Start App
+    // Start App and show the first-run choice only for a new local workspace.
     await loadMapToCanvas(activeMap);
+    const welcomeModal = document.getElementById("welcomeModal");
+    if (needsOnboarding) welcomeModal.classList.add("open");
+
+    function createStarterTemplate(kind) {
+      if (kind === "blank") return { title: "Mindmap Baru", data: MindElixir.new("Ide Utama") };
+      if (kind === "project") return { title: "Perencanaan Proyek", data: createSampleData() };
+      const root = kind === "study" ? {
+        topic: "Topik Pembelajaran", children: [
+          { topic: "Konsep Utama", children: [{ topic: "Definisi" }, { topic: "Prinsip Penting" }] },
+          { topic: "Materi", children: [{ topic: "Subtopik 1" }, { topic: "Subtopik 2" }] },
+          { topic: "Latihan & Evaluasi", children: [{ topic: "Pertanyaan" }, { topic: "Rangkuman" }] }
+        ]
+      } : {
+        topic: "Agenda Rapat", children: [
+          { topic: "Tujuan Rapat", children: [{ topic: "Hasil yang diharapkan" }] },
+          { topic: "Pembahasan", children: [{ topic: "Topik 1" }, { topic: "Topik 2" }] },
+          { topic: "Keputusan", children: [{ topic: "Keputusan utama" }] },
+          { topic: "Tindak Lanjut", children: [{ topic: "PIC" }, { topic: "Tenggat waktu" }] }
+        ]
+      };
+      const makeNode = (node, isRoot = false) => ({
+        id: "starter-" + Math.random().toString(36).slice(2, 10),
+        topic: node.topic,
+        ...(isRoot ? { root: true } : {}),
+        ...(node.children?.length ? { children: node.children.map(child => makeNode(child)) } : {})
+      });
+      return { title: kind === "study" ? "Catatan Belajar" : "Agenda Rapat", data: { nodeData: makeNode(root, true) } };
+    }
+
+    welcomeModal.querySelectorAll("[data-start-template]").forEach(button => {
+      button.addEventListener("click", async () => {
+        const starter = createStarterTemplate(button.dataset.startTemplate);
+        const current = getActiveMap();
+        current.title = starter.title;
+        current.data = starter.data;
+        current.updatedAt = Date.now();
+        persistStore();
+        await loadMapToCanvas(current);
+        welcomeModal.classList.remove("open");
+      });
+    });
   </script>
 </body>
 </html>
