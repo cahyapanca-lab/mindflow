@@ -512,6 +512,72 @@
       .swatch { width: 26px; height: 26px; }
       .emoji-btn { min-height: 38px; }
     }
+    .mobile-action-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 120;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 12px;
+      background: rgba(15, 23, 42, .38);
+      backdrop-filter: blur(3px);
+    }
+    .mobile-action-backdrop.open { display: flex; }
+    .mobile-action-sheet {
+      width: min(100%, 520px);
+      max-height: min(72dvh, 620px);
+      overflow-y: auto;
+      padding: 12px;
+      border: 1px solid var(--ui-border);
+      border-radius: 20px;
+      background: var(--ui-surface);
+      color: var(--ui-text);
+      box-shadow: 0 18px 50px rgba(15, 23, 42, .25);
+      padding-bottom: max(12px, env(safe-area-inset-bottom));
+    }
+    .mobile-action-handle {
+      width: 38px;
+      height: 4px;
+      margin: 0 auto 12px;
+      border-radius: 99px;
+      background: var(--ui-muted);
+      opacity: .45;
+    }
+    .mobile-action-heading {
+      margin: 0 4px 12px;
+      font-size: 14px;
+      font-weight: 700;
+      overflow-wrap: anywhere;
+    }
+    .mobile-action-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .mobile-action-item {
+      min-height: 48px;
+      padding: 10px;
+      border: 1px solid var(--ui-border);
+      border-radius: 12px;
+      background: var(--canvas-bg);
+      color: var(--ui-text);
+      font: inherit;
+      font-size: 12.5px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .mobile-action-item:disabled { opacity: .4; }
+    .mobile-action-item.danger { color: #dc2626; }
+    .mobile-action-cancel {
+      width: 100%;
+      min-height: 44px;
+      margin-top: 10px;
+      border: 0;
+      border-radius: 11px;
+      background: var(--ui-hover);
+      color: var(--ui-text);
+      font: inherit;
+      font-weight: 600;
+    }
+    @media (min-width: 769px) { .mobile-action-backdrop { display: none !important; } }
+
     @media (max-width: 420px) {
       .logo span { display: inline; }
       .logo { padding-right: 7px; }
@@ -1257,6 +1323,163 @@
       workspaceEl.classList.toggle("inspector-open", !inspector.classList.contains("collapsed") && window.matchMedia("(max-width: 768px)").matches);
     });
     if (window.matchMedia("(max-width: 768px)").matches) setInspectorOpen(false);
+
+    // Mobile long-press action sheet: works on a node or an empty canvas area.
+    const mobileActionMenu = document.createElement("div");
+    mobileActionMenu.id = "mobileActionMenu";
+    mobileActionMenu.className = "mobile-action-backdrop";
+    mobileActionMenu.innerHTML = `
+      <section class="mobile-action-sheet" role="dialog" aria-modal="true" aria-label="Aksi cepat">
+        <div class="mobile-action-handle"></div>
+        <div class="mobile-action-heading" id="mobileActionHeading">Aksi cepat</div>
+        <div class="mobile-action-grid" id="mobileActionGrid"></div>
+        <button type="button" class="mobile-action-cancel" data-mobile-action="close">Batal</button>
+      </section>`;
+    document.body.appendChild(mobileActionMenu);
+
+    let mobileMenuNode = null;
+    let longPressTimer = null;
+    let longPressStart = null;
+    let longPressTriggered = false;
+
+    function closeMobileActionMenu() {
+      mobileActionMenu.classList.remove("open");
+      mobileMenuNode = null;
+    }
+
+    function showMobileActionMenu(node) {
+      mobileMenuNode = node || null;
+      const heading = document.getElementById("mobileActionHeading");
+      const grid = document.getElementById("mobileActionGrid");
+      heading.textContent = node ? (node.topic || "Aksi Cabang") : "Aksi Area Kanvas";
+      grid.replaceChildren();
+
+      const actions = node
+        ? [
+            { id: "child", label: "＋ Tambah anak cabang", icon: "＋" },
+            { id: "sibling", label: "↔ Tambah cabang sejajar", icon: "↔", disabled: !!node.root },
+            { id: "edit", label: "✎ Ubah nama", icon: "✎" },
+            { id: "ai", label: "✨ Kembangkan dengan AI", icon: "✨" },
+            { id: "style", label: "🎨 Atur tampilan", icon: "🎨" },
+            { id: "delete", label: "Hapus cabang", icon: "⌫", danger: true, disabled: !!node.root }
+          ]
+        : [
+            { id: "root-child", label: "＋ Tambah cabang utama", icon: "＋" },
+            { id: "new-map", label: "▤ Buat mindmap baru", icon: "▤" },
+            { id: "center", label: "⌖ Pusatkan kanvas", icon: "⌖" },
+            { id: "fit", label: "⛶ Sesuaikan layar", icon: "⛶" }
+          ];
+
+      actions.forEach(action => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "mobile-action-item" + (action.danger ? " danger" : "");
+        button.disabled = !!action.disabled;
+        button.dataset.mobileAction = action.id;
+        button.textContent = action.label;
+        grid.appendChild(button);
+      });
+      mobileActionMenu.classList.add("open");
+    }
+
+    function getTouchNode(target) {
+      const nodeElement = target instanceof Element ? target.closest(".me-tpc") : null;
+      if (!nodeElement) return null;
+      const current = mind.currentNode?.nodeObj;
+      if (current?.id) return current;
+      return selectedNode || null;
+    }
+
+    const mapSurface = document.getElementById("map");
+    mapSurface.addEventListener("touchstart", (event) => {
+      if (!window.matchMedia("(max-width: 768px)").matches || event.touches.length !== 1) return;
+      clearTimeout(longPressTimer);
+      const touch = event.touches[0];
+      longPressStart = { x: touch.clientX, y: touch.clientY, target: event.target };
+      longPressTriggered = false;
+      longPressTimer = setTimeout(() => {
+        if (!longPressStart) return;
+        const target = longPressStart.target;
+        const nodeElement = target instanceof Element ? target.closest(".me-tpc") : null;
+        if (nodeElement) {
+          const node = getTouchNode(target);
+          if (node) {
+            selectedNode = node;
+            renderInspector();
+            showMobileActionMenu(node);
+            longPressTriggered = true;
+          }
+        } else {
+          selectedNode = null;
+          mind.clearSelection();
+          renderInspector();
+          showMobileActionMenu(null);
+          longPressTriggered = true;
+        }
+      }, 550);
+    }, { passive: true });
+
+    mapSurface.addEventListener("touchmove", (event) => {
+      if (!longPressStart || !event.touches.length) return;
+      const touch = event.touches[0];
+      if (Math.hypot(touch.clientX - longPressStart.x, touch.clientY - longPressStart.y) > 12) {
+        clearTimeout(longPressTimer);
+        longPressStart = null;
+      }
+    }, { passive: true });
+
+    ["touchend", "touchcancel"].forEach(type => {
+      mapSurface.addEventListener(type, () => {
+        clearTimeout(longPressTimer);
+        longPressStart = null;
+      }, { passive: true });
+    });
+
+    mobileActionMenu.addEventListener("click", async (event) => {
+      const button = event.target.closest("[data-mobile-action]");
+      if (!button) {
+        if (event.target === mobileActionMenu) closeMobileActionMenu();
+        return;
+      }
+      const action = button.dataset.mobileAction;
+      const node = mobileMenuNode;
+      closeMobileActionMenu();
+      if (action === "close") return;
+      if (action === "child" && node) {
+        const el = getTopicEl(node.id);
+        if (el) await mind.addChild(el);
+      } else if (action === "sibling" && node && !node.root) {
+        const el = getTopicEl(node.id);
+        if (el) await mind.insertSibling("after", el);
+      } else if (action === "edit" && node) {
+        const el = getTopicEl(node.id);
+        if (el) await mind.beginEdit(el);
+      } else if (action === "ai" && node) {
+        selectedNode = node;
+        await expandSelectedNodeWithAI();
+      } else if (action === "style" && node) {
+        selectedNode = node;
+        renderInspector();
+        setInspectorOpen(true);
+      } else if (action === "delete" && node && !node.root) {
+        if (confirm(`Hapus cabang "${node.topic}" beserta anak cabangnya?`)) {
+          const el = getTopicEl(node.id);
+          if (el) await mind.removeNodes([el]);
+          selectedNode = null;
+          renderInspector();
+        }
+      } else if (action === "root-child") {
+        const rootData = mind.getData().nodeData;
+        const rootEl = getTopicEl(rootData.id);
+        if (rootEl) await mind.addChild(rootEl);
+      } else if (action === "new-map") {
+        document.getElementById("btnNewMap").click();
+      } else if (action === "center") {
+        mind.toCenter();
+      } else if (action === "fit") {
+        mind.scaleFit();
+      }
+    });
 
     document.getElementById("actAddChild").addEventListener("click", async () => {
       if (!selectedNode) return;
