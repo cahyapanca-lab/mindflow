@@ -695,7 +695,10 @@
         align-items:center;
         overflow:hidden;
       }
-      .brand-group { flex-wrap:nowrap; overflow-x:auto; gap:7px; padding:0; }
+      .brand-group { width:auto; flex:1 1 auto; min-width:0; flex-wrap:nowrap; overflow-x:auto; gap:7px; padding:0; }
+      .main-menu-nav { flex:0 0 auto; margin-left:auto; }
+      .main-menu-trigger { min-height:38px; padding:7px 10px; white-space:nowrap; }
+      .main-menu-panel { max-height:min(72dvh,560px); }
       .brand-group .logo { font-size:13px; padding-right:7px; }
       .brand-group #mapSelector { width:112px; max-width:112px; min-width:90px; }
       .brand-group #mapTitleInput { width:108px; max-width:108px; min-width:80px; }
