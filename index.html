@@ -1159,13 +1159,13 @@
         <p id="geminiServiceStatus" class="ai-note">Memeriksa konfigurasi layanan Gemini...</p>
         <div class="input-row">
           <select id="geminiModelSelect" title="Pilih Model Gemini">
+            <option value="auto" selected>Otomatis · Smart Routing</option>
             <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
             <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite</option>
           </select>
         </div>
         <p class="ai-note">
-          API Key dikelola admin di Environment Variables Vercel dengan nama <strong>GEMINI_API_KEY</strong>.
-          Kunci disimpan di server dan tidak dibagikan ke browser pengguna.
+          Mode Otomatis memilih Flash atau Flash-Lite sesuai jenis tugas. Kamu tetap bisa memilih model secara manual. API Key dikelola aman di server Vercel.
         </p>
       </div>
 
@@ -2244,20 +2244,20 @@
       return clean;
     }
 
-    async function callGeminiJSON(promptText) {
-      const model = geminiModelSelect.value;
+    async function callGeminiJSON(promptText, task = "generate") {
+      const model = geminiModelSelect.value || "auto";
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 35000);
+      const timeoutId = setTimeout(() => controller.abort(), 32000);
       let res;
       try {
         res = await fetch("/api/gemini", {
           method: "POST",
           headers: { "Content-Type": "application/json", "Accept": "application/json" },
-          body: JSON.stringify({ model, prompt: promptText }),
+          body: JSON.stringify({ model, task, prompt: promptText }),
           signal: controller.signal
         });
       } catch (error) {
-        if (error.name === "AbortError") throw new Error("Permintaan Gemini melewati batas 35 detik. Coba lagi.");
+        if (error.name === "AbortError") throw new Error("Permintaan Gemini melewati batas waktu. Coba lagi dengan instruksi lebih singkat.");
         throw new Error("Tidak dapat terhubung ke layanan Gemini. Periksa koneksi internet.");
       } finally {
         clearTimeout(timeoutId);
@@ -2313,7 +2313,7 @@ Kembalikan HANYA JSON valid dengan format persis seperti ini:
 Aturan: Teks di "topic" harus singkat, padat, dan jelas (maks 6-8 kata per node). Gunakan emoji relevan di "icons" secukupnya.`;
 
       try {
-        const parsed = await callGeminiJSON(prompt);
+        const parsed = await callGeminiJSON(prompt, "generate");
         const rootNode = sanitizeAiTree(parsed, true);
         const newId = "map-" + Date.now();
         const newMap = {
@@ -2397,7 +2397,7 @@ Kembalikan HANYA JSON valid dengan format:
 Gunakan bahasa Indonesia yang singkat dan jelas.`;
 
       try {
-        const parsed = await callGeminiJSON(prompt);
+        const parsed = await callGeminiJSON(prompt, "expand");
         const newChildren = (parsed?.children || []).map(ch => sanitizeAiTree(ch, false, null));
         if (!newChildren.length) throw new Error("Tidak ada cabang baru yang dihasilkan.");
 
