@@ -432,80 +432,94 @@
     @media (max-width: 768px) {
       #app { height: 100dvh; }
       .topbar {
+        flex: 0 0 auto;
+        display: flex;
+        flex-direction: column;
         align-items: stretch;
-        gap: 8px;
+        gap: 7px;
         padding: 8px 10px;
-        max-height: 34dvh;
-        overflow-y: auto;
+        max-height: 22dvh;
+        overflow: hidden;
       }
       .brand-group, .tool-group {
         width: 100%;
+        min-width: 0;
         flex-wrap: nowrap;
         overflow-x: auto;
-        padding: 1px 0 4px;
-        scrollbar-width: thin;
+        overflow-y: hidden;
+        padding: 1px 0 5px;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
       }
-      .brand-group { align-items: center; }
-      .tool-group { gap: 6px; }
+      .brand-group::-webkit-scrollbar, .tool-group::-webkit-scrollbar { display: none; }
+      .brand-group { align-items: center; gap: 7px; }
+      .tool-group { gap: 7px; }
       .brand-group > *, .tool-group > * { flex: 0 0 auto; }
-      .logo { font-size: 13px; }
-      .logo-badge { width: 24px; height: 24px; }
-      input.map-title { width: 125px; min-width: 100px; }
-      select, button.btn { min-height: 34px; }
-      .save-status { white-space: nowrap; }
+      .logo { font-size: 13px; gap: 5px; }
+      .logo-badge { width: 25px; height: 25px; }
+      input.map-title { width: 132px; min-width: 110px; }
+      select, button.btn { min-height: 38px; padding: 8px 11px; font-size: 12px; }
+      .save-status { white-space: nowrap; font-size: 11px; }
+      .workspace { min-height: 0; }
+      #map { min-width: 0; }
       .inspector-scrim {
         display: block;
         position: absolute;
         inset: 0;
         z-index: 39;
-        background: rgba(15, 23, 42, .22);
+        background: rgba(15, 23, 42, .28);
         opacity: 0;
         pointer-events: none;
         transition: opacity .2s ease;
       }
-      .workspace.inspector-open .inspector-scrim {
-        opacity: 1;
-        pointer-events: auto;
-      }
+      .workspace.inspector-open .inspector-scrim { opacity: 1; pointer-events: auto; }
       .inspector {
         position: absolute;
         right: 8px;
         top: 8px;
         bottom: 8px;
         flex: none;
-        width: min(340px, calc(100vw - 16px));
-        max-width: calc(100vw - 16px);
+        width: min(320px, calc(100vw - 24px));
+        max-width: calc(100vw - 24px);
         border: 1px solid var(--ui-border);
         border-radius: 14px;
         box-shadow: 0 12px 36px rgba(15,23,42,.22);
         z-index: 40;
+        padding: 13px;
       }
       .inspector.collapsed {
-        width: min(340px, calc(100vw - 16px));
-        padding: 14px;
+        width: min(320px, calc(100vw - 24px));
+        padding: 13px;
         border: 1px solid var(--ui-border);
         transform: translateX(calc(100% + 16px));
         pointer-events: none;
       }
       .inspector { transition: transform .22s ease; }
       .workspace.inspector-open .inspector { transform: translateX(0); }
-      .modal-backdrop { padding: 10px; }
+      .modal-backdrop { padding: 12px; }
       .modal {
-        max-height: min(88dvh, 760px);
-        padding: 14px;
-        border-radius: 12px;
+        width: 100%;
+        max-height: min(82dvh, 680px);
+        padding: 15px;
+        border-radius: 14px;
         gap: 12px;
       }
       .modal .input-row { flex-wrap: wrap; }
       .modal .input-row > * { min-width: 0; }
+      .modal .input-row select, .modal .input-row button { flex: 1 1 auto; }
       .floating-help { left: 10px; bottom: 10px; }
+      .floating-help .btn { min-height: 36px; }
+      .swatch { width: 26px; height: 26px; }
+      .emoji-btn { min-height: 38px; }
     }
     @media (max-width: 420px) {
-      .logo span { display: none; }
-      .logo { padding-right: 6px; }
-      .brand-group { gap: 5px; }
-      .tool-group select { max-width: 170px; }
+      .logo span { display: inline; }
+      .logo { padding-right: 7px; }
+      .brand-group { gap: 6px; }
+      .tool-group select { max-width: 190px; }
       #btnExportMenu { white-space: nowrap; }
+      .topbar { max-height: 24dvh; padding: 7px 9px; }
+      input.map-title { width: 116px; min-width: 96px; }
     }
   </style>
 </head>
@@ -1174,17 +1188,35 @@
     });
 
     document.getElementById("btnDeleteMap").addEventListener("click", async () => {
-      if (store.maps.length <= 1) {
-        alert("Minimal harus ada 1 dokumen mindmap.");
-        return;
-      }
       const active = getActiveMap();
-      if (!confirm(`Hapus mindmap "${active.title}"?`)) return;
-      flushActiveMap();
+      if (!active) return;
+      if (!confirm(`Hapus mindmap "${active.title || "Tanpa Judul"}"? Tindakan ini tidak dapat dibatalkan.`)) return;
+
+      clearTimeout(saveTimer);
       store.maps = store.maps.filter(m => m.id !== active.id);
+      if (store.maps.length === 0) {
+        const replacementId = "map-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
+        store.maps.push({
+          id: replacementId,
+          title: "Mindmap Baru",
+          layout: "side",
+          themeKey: "light",
+          updatedAt: Date.now(),
+          data: MindElixir.new("Ide Utama")
+        });
+      }
       store.activeId = store.maps[0].id;
-      persistStore();
-      await loadMapToCanvas(getActiveMap());
+      const snapshot = JSON.parse(JSON.stringify(store));
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+        await writeWorkspace(snapshot);
+        document.getElementById("saveStatus").textContent = "✓ Project dihapus";
+        await loadMapToCanvas(getActiveMap());
+      } catch (error) {
+        console.error("Gagal menghapus project", error);
+        document.getElementById("saveStatus").textContent = "⚠ Gagal menghapus";
+        alert("Project belum berhasil dihapus dari penyimpanan perangkat. Coba lagi.");
+      }
     });
 
     layoutSelect.addEventListener("change", (e) => {
