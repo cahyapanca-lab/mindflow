@@ -1,4 +1,4 @@
-const ALLOWED_MODELS = new Set(["gemini-3.8-flash", "gemini-3.5-flash-lite"]);
+const ALLOWED_MODELS = new Set(["auto", "gemini-3.8-flash", "gemini-3.5-flash-lite"]);
 const WINDOW_MS = 60 * 1000;
 const MAX_REQUESTS = 12;
 const MAX_PROMPT_LENGTH = 40000;
@@ -43,17 +43,22 @@ export default async function handler(req, res) {
   }
 
   const prompt = typeof req.body?.prompt === "string" ? req.body.prompt.trim() : "";
-  const model = typeof req.body?.model === "string" ? req.body.model : "gemini-3.8-flash";
+  const requestedModel = typeof req.body?.model === "string" ? req.body.model : "auto";
+  const task = req.body?.task === "expand" ? "expand" : "generate";
   if (!prompt) return send(res, 400, { error: "Instruksi AI tidak boleh kosong." });
   if (prompt.length > MAX_PROMPT_LENGTH) {
     return send(res, 413, { error: "Teks terlalu panjang. Batasnya 40.000 karakter." });
   }
-  if (!ALLOWED_MODELS.has(model)) {
+  if (!ALLOWED_MODELS.has(requestedModel)) {
     return send(res, 400, { error: "Model Gemini tidak didukung." });
   }
 
+  const model = requestedModel === "auto"
+    ? (task === "expand" || prompt.length < 1800 ? "gemini-3.5-flash-lite" : "gemini-3.8-flash")
+    : requestedModel;
+  const maxOutputTokens = task === "expand" ? 1024 : (prompt.length < 1200 ? 1024 : 1536);
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30000);
+  const timeout = setTimeout(() => controller.abort(), 28000);
   try {
     const requestModel = async (modelName, signal) => fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
@@ -67,7 +72,7 @@ export default async function handler(req, res) {
           contents: [{ role: "user", parts: [{ text: prompt }] }],
           generationConfig: {
             responseMimeType: "application/json",
-            maxOutputTokens: 2048,
+            maxOutputTokens,
             temperature: 0.35
           }
         }),
@@ -77,8 +82,8 @@ export default async function handler(req, res) {
 
     let upstream = await requestModel(model, controller.signal);
     let usedModel = model;
-    if (upstream.status === 503 && model !== "gemini-3.5-flash-lite") {
-      console.warn("[Gemini] Primary model busy; trying Flash-Lite fallback.");
+    if ([429, 503].includes(upstream.status) && model !== "gemini-3.5-flash-lite") {
+      console.warn("[Gemini] Primary model busy or rate-limited; trying Flash-Lite fallback.");
       usedModel = "gemini-3.5-flash-lite";
       upstream = await requestModel(usedModel, controller.signal);
     }
@@ -120,7 +125,7 @@ export default async function handler(req, res) {
     });
     return send(res, 504, {
       error: error?.name === "AbortError"
-        ? "Permintaan Gemini terlalu lama. Silakan coba lagi."
+        ? "Gemini melewati batas waktu 28 detik. Coba ringkas instruksi atau gunakan Flash-Lite."
         : "Tidak dapat menghubungi layanan Gemini. Periksa koneksi server."
     });
   } finally {
