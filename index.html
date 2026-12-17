@@ -1853,6 +1853,7 @@
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
         await writeWorkspace(snapshot);
+        queueAutomaticCloudSave();
         document.getElementById("saveStatus").textContent = "✓ Project dihapus";
         await loadMapToCanvas(getActiveMap());
       } catch (error) {
