@@ -935,6 +935,22 @@
     }
 
 
+  
+    /* Desktop: place the Gemini launcher at the center of the canvas.
+       Mobile keeps its existing bottom-centered placement. */
+    @media (min-width: 769px) {
+      .canvas-toolbar {
+        left: 50%;
+        top: 50%;
+        right: auto;
+        bottom: auto;
+        transform: translate(-50%, -50%);
+      }
+      .canvas-toolbar-group {
+        justify-content: center;
+      }
+    }
+
   </style>
 </head>
 <body>
