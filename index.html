@@ -647,6 +647,14 @@
     .brand-group #saveStatus { white-space: nowrap; }
     .brand-group #btnCloudSync { flex: 0 0 auto; }
     .tool-group { display: none !important; }
+    @media (min-width:769px) {
+      .topbar { flex: 0 0 auto; min-height:0; height:auto; flex-wrap:wrap; align-items:center; row-gap:8px; padding:10px 16px; }
+      .brand-group { flex:1 1 100%; width:100%; overflow:visible; flex-wrap:wrap; }
+      .tool-group { display:flex !important; flex:1 1 100%; width:100%; flex-wrap:wrap; align-items:center; gap:7px; }
+      .tool-group > .btn, .tool-group > select { min-height:34px; font-size:11.5px; }
+      .tool-group select { max-width:180px; }
+      .desktop-menu-trigger { display:none !important; }
+    }
     .canvas-toolbar {
       position: absolute;
       z-index: 22;
@@ -1546,6 +1554,37 @@
     const exportMenu = document.getElementById("btnExportMenu")?.closest(".dropdown");
     if (exportMenu) document.getElementById("fileTransferItems")?.appendChild(exportMenu);
     moveTo("importFileInput", "fileTransferItems");
+
+    // Desktop: tampilkan seluruh kontrol sekunder langsung di bar atas.
+    // Mobile: pertahankan menu ringkas yang dibuka dari tombol Gemini.
+    const desktopMenuMedia = window.matchMedia("(min-width: 769px)");
+    const desktopMenuControlIds = [
+      "btnNewMap", "btnDuplicateMap", "btnDeleteMap", "btnCloudSync",
+      "btnToggleInspector", "layoutSelect", "themeSelect",
+      "btnCenter", "btnFit", "btnOutline"
+    ];
+    const desktopExportDropdown = document.getElementById("btnExportMenu")?.closest(".dropdown");
+    const applyMenuLayout = () => {
+      if (desktopMenuMedia.matches) {
+        desktopMenuControlIds.forEach(id => moveTo(id, toolGroup?.id || ""));
+        if (desktopExportDropdown && toolGroup) toolGroup.appendChild(desktopExportDropdown);
+        moveTo("importFileInput", toolGroup?.id || "");
+        if (desktopMenuButton) desktopMenuButton.style.display = "none";
+      } else {
+        ["btnNewMap", "btnDuplicateMap", "btnDeleteMap", "btnCloudSync"].forEach(id => moveTo(id, "fileDocumentItems"));
+        moveTo("btnToggleInspector", "menuStyleItems");
+        ["layoutSelect", "themeSelect", "btnCenter", "btnFit", "btnOutline"].forEach(id => {
+          const el = document.getElementById(id);
+          const grid = document.getElementById("inspectorToolsGrid");
+          if (el && grid) grid.appendChild(el);
+        });
+        if (desktopExportDropdown) document.getElementById("fileTransferItems")?.appendChild(desktopExportDropdown);
+        moveTo("importFileInput", "fileTransferItems");
+        if (desktopMenuButton) desktopMenuButton.style.display = "";
+      }
+    };
+    applyMenuLayout();
+    desktopMenuMedia.addEventListener?.("change", applyMenuLayout);
     const documentSection = document.getElementById("inspectorDocumentSection");
     if (documentSection) documentSection.style.display = "none";
     const viewSection = document.getElementById("inspectorToolsSection");
