@@ -1508,7 +1508,7 @@
     async function loadStore() {
       try {
         const offline = await readWorkspace();
-        if (offline?.maps?.length) return offline;
+        if (offline?.maps?.length) return { ...offline, deletedMaps: Array.isArray(offline.deletedMaps) ? offline.deletedMaps : [] };
       } catch (e) { console.warn("IndexedDB belum tersedia, memakai penyimpanan cadangan.", e); }
 
       try {
@@ -1517,7 +1517,7 @@
           const parsed = JSON.parse(raw);
           if (parsed?.maps?.length) {
             writeWorkspace(parsed).catch(error => console.warn("Migrasi ke penyimpanan offline gagal.", error));
-            return parsed;
+            return { ...parsed, deletedMaps: Array.isArray(parsed.deletedMaps) ? parsed.deletedMaps : [] };
           }
         }
       } catch (e) { console.warn("Gagal load storage", e); }
@@ -1526,6 +1526,7 @@
       const initialId = "map-" + Date.now();
       return {
         activeId: initialId,
+        deletedMaps: [],
         maps: [{
           id: initialId,
           title: "Mindmap Baru",
@@ -1833,6 +1834,9 @@
 
       clearTimeout(saveTimer);
       store.maps = store.maps.filter(m => m.id !== active.id);
+      store.deletedMaps = Array.isArray(store.deletedMaps) ? store.deletedMaps : [];
+      store.deletedMaps = store.deletedMaps.filter(item => item.id !== active.id);
+      store.deletedMaps.push({ id: active.id, deletedAt: Date.now() });
       if (store.maps.length === 0) {
         const replacementId = "map-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
         store.maps.push({
