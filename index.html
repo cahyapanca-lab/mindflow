@@ -1570,7 +1570,8 @@
         desktopMenuControlIds.forEach(id => moveTo(id, toolGroup?.id || ""));
         if (desktopExportDropdown && toolGroup) toolGroup.appendChild(desktopExportDropdown);
         moveTo("importFileInput", toolGroup?.id || "");
-        if (desktopMenuButton) desktopMenuButton.style.display = "none";
+        const menuTrigger = document.getElementById("btnDesktopMenu");
+        if (menuTrigger) menuTrigger.style.display = "none";
       } else {
         ["btnNewMap", "btnDuplicateMap", "btnDeleteMap", "btnCloudSync"].forEach(id => moveTo(id, "fileDocumentItems"));
         moveTo("btnToggleInspector", "menuStyleItems");
@@ -1581,7 +1582,8 @@
         });
         if (desktopExportDropdown) document.getElementById("fileTransferItems")?.appendChild(desktopExportDropdown);
         moveTo("importFileInput", "fileTransferItems");
-        if (desktopMenuButton) desktopMenuButton.style.display = "";
+        const menuTrigger = document.getElementById("btnDesktopMenu");
+        if (menuTrigger) menuTrigger.style.display = "";
       }
     };
     applyMenuLayout();
