@@ -12,15 +12,33 @@ function openDatabase() {
       return;
     }
     const request = indexedDB.open(DB_NAME, DB_VERSION);
+    let settled = false;
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME, { keyPath: "id" });
       }
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error || new Error("Database lokal gagal dibuka."));
-    request.onblocked = () => reject(new Error("Database lokal sedang digunakan tab lain."));
+    request.onsuccess = () => {
+      // A blocked request may still succeed later after another tab closes.
+      // Close that late connection because the promise has already rejected.
+      if (settled) {
+        request.result.close();
+        return;
+      }
+      settled = true;
+      resolve(request.result);
+    };
+    request.onerror = () => {
+      if (settled) return;
+      settled = true;
+      reject(request.error || new Error("Database lokal gagal dibuka."));
+    };
+    request.onblocked = () => {
+      if (settled) return;
+      settled = true;
+      reject(new Error("Database lokal sedang digunakan tab lain."));
+    };
   });
 }
 
