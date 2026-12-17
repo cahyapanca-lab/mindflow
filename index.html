@@ -1527,6 +1527,7 @@
 
     // Keep the header minimal and place canvas tools in a floating design toolbar.
     const toolGroup = document.querySelector(".tool-group");
+    if (toolGroup && !toolGroup.id) toolGroup.id = "desktopToolGroup";
     const moveTo = (id, targetId) => {
       const el = document.getElementById(id);
       const target = document.getElementById(targetId);
