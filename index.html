@@ -907,6 +907,11 @@
     .main-menu-trigger span { color:var(--ui-muted); font-size:10px; }
     .main-menu { position:static; }
     .main-menu.open::before { content:""; position:fixed; inset:0; z-index:299; background:rgba(15,23,42,.10); backdrop-filter:none; pointer-events:auto; }
+    .desktop-menu-trigger { display:none; align-items:center; gap:7px; min-height:36px; padding:7px 11px; border-radius:10px; font-size:12px; font-weight:650; }
+    .desktop-menu-trigger svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; }
+    @media (min-width:769px) { .desktop-menu-trigger { display:inline-flex; } }
+    @media (max-width:768px) { .desktop-menu-trigger { display:none !important; } }
+
     /* Popup menu berdiri sendiri di tengah area kanvas, terpisah dari tombol Gemini. */
     .main-menu-panel { display:none; position:fixed; top:calc(50% + 30px); left:50%; right:auto; bottom:auto; transform:translate(-50%,-50%); width:min(420px, calc(100vw - 32px)); max-height:min(72dvh,620px); overflow:auto; padding:16px; border:1px solid var(--ui-border); border-radius:18px; background:var(--ui-surface); box-shadow:0 22px 70px rgba(15,23,42,.30); z-index:300; }
     .main-menu.open .main-menu-panel { display:block; }
@@ -1210,6 +1215,7 @@
 
 
       <div class="tool-group">
+        <button id="btnDesktopMenu" class="btn desktop-menu-trigger" type="button" aria-haspopup="dialog" aria-controls="mainMenuPanel" aria-expanded="false" title="Buka menu lainnya"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button>
         <button id="btnOpenAI" class="btn ai-btn">✨ AI Gemini</button>
 
         <select id="layoutSelect" title="Struktur Layout">
@@ -1547,16 +1553,23 @@
     const mainMenu = document.getElementById("mainMenu");
     // Lepaskan popup dari canvas-toolbar yang memakai transform agar position:fixed benar-benar mengacu ke viewport.
     if (mainMenu && mainMenu.parentElement !== document.body) document.body.appendChild(mainMenu);
+    const desktopMenuButton = document.getElementById("btnDesktopMenu");
     const geminiButton = document.getElementById("btnOpenAI");
     let menuHoldTimer = null;
     let menuOpenedByHold = false;
     let suppressGeminiClick = false;
-    const closeMainMenu = () => mainMenu?.classList.remove("open");
+    const closeMainMenu = () => { mainMenu?.classList.remove("open"); desktopMenuButton?.setAttribute("aria-expanded", "false"); };
     const openMainMenu = () => {
       mainMenu?.classList.add("open");
       menuOpenedByHold = true;
       suppressGeminiClick = true;
     };
+    desktopMenuButton?.addEventListener("click", event => {
+      event.stopPropagation();
+      const willOpen = !mainMenu?.classList.contains("open");
+      mainMenu?.classList.toggle("open", willOpen);
+      desktopMenuButton.setAttribute("aria-expanded", String(willOpen));
+    });
     mainMenu?.querySelector(".main-menu-panel")?.addEventListener("click", event => event.stopPropagation());
     if (geminiButton && mainMenu) {
       geminiButton.setAttribute("aria-label", "Ketuk untuk Gemini; tekan dan tahan untuk menu");
@@ -1581,8 +1594,9 @@
     // Tutup popup saat mengetuk area mana pun di luar panel menu.
     document.addEventListener("click", event => {
       if (!mainMenu?.classList.contains("open")) return;
-      if (event.target.closest("#mainMenuPanel") || event.target.closest("#btnOpenAI")) return;
+      if (event.target.closest("#mainMenuPanel") || event.target.closest("#btnOpenAI") || event.target.closest("#btnDesktopMenu")) return;
       closeMainMenu();
+      desktopMenuButton?.setAttribute("aria-expanded", "false");
     });
     document.addEventListener("keydown", event => {
       if (event.key === "Escape") closeMainMenu();
