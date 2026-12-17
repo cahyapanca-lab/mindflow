@@ -64,35 +64,76 @@ export async function syncWorkspace(workspace) {
   if (readError) throw readError;
 
   const localMaps = Array.isArray(workspace.maps) ? workspace.maps : [];
+  const localDeleted = Array.isArray(workspace.deletedMaps) ? workspace.deletedMaps : [];
+  const deletedById = new Map(localDeleted.map(item => [item.id, item]));
   const remoteById = new Map((remoteRows || []).map(row => [row.map_id, row]));
   const merged = new Map(localMaps.map(map => [map.id, map]));
   const toUpload = [];
 
+  // Tombstone disimpan sebagai payload khusus di tabel yang sama, sehingga
+  // tidak memerlukan perubahan skema database dan penghapusan ikut tersinkron.
   for (const row of remoteRows || []) {
+    const remoteMap = row.payload || {};
+    const remoteTime = new Date(row.updated_at).getTime() || 0;
+    if (remoteMap.__mindflowDeleted === true) {
+      const local = merged.get(row.map_id);
+      if (!local || remoteTime >= Number(local.updatedAt || 0)) {
+        merged.delete(row.map_id);
+        const existing = deletedById.get(row.map_id);
+        if (!existing || remoteTime > Number(existing.deletedAt || 0)) {
+          deletedById.set(row.map_id, { id: row.map_id, deletedAt: remoteTime || Date.now() });
+        }
+      } else {
+        toUpload.push(local);
+      }
+      continue;
+    }
+
     const local = merged.get(row.map_id);
-    const remoteMap = row.payload;
-    if (!local || new Date(row.updated_at).getTime() > Number(local.updatedAt || 0)) {
-      merged.set(row.map_id, { ...remoteMap, id: row.map_id, updatedAt: new Date(row.updated_at).getTime() });
+    const tombstone = deletedById.get(row.map_id);
+    if (tombstone && Number(tombstone.deletedAt || 0) >= remoteTime) {
+      merged.delete(row.map_id);
+      continue;
+    }
+    if (!local || remoteTime > Number(local.updatedAt || 0)) {
+      merged.set(row.map_id, { ...remoteMap, id: row.map_id, updatedAt: remoteTime });
     } else {
       toUpload.push(local);
     }
   }
 
   for (const local of localMaps) {
-    if (!remoteById.has(local.id)) toUpload.push(local);
+    if (!remoteById.has(local.id) && !deletedById.has(local.id)) toUpload.push(local);
   }
 
-  const uniqueUploads = [...new Map(toUpload.map(map => [map.id, map])).values()];
-  if (uniqueUploads.length) {
-    const rows = uniqueUploads.map(map => ({
-      owner_id: user.id,
-      map_id: map.id,
-      payload: map,
-      updated_at: new Date(Number(map.updatedAt) || Date.now()).toISOString()
-    }));
-    const { error } = await supabase.from("mindflow_maps").upsert(rows, { onConflict: "owner_id,map_id" });
+  const rowsById = new Map();
+  for (const map of toUpload) rowsById.set(map.id, {
+    owner_id: user.id,
+    map_id: map.id,
+    payload: map,
+    updated_at: new Date(Number(map.updatedAt) || Date.now()).toISOString()
+  });
+  for (const item of deletedById.values()) {
+    const remote = remoteById.get(item.id);
+    const remoteTime = remote ? new Date(remote.updated_at).getTime() || 0 : 0;
+    if (!remote || remote.payload?.__mindflowDeleted !== true || Number(item.deletedAt || 0) > remoteTime) {
+      rowsById.set(item.id, {
+        owner_id: user.id,
+        map_id: item.id,
+        payload: { __mindflowDeleted: true, id: item.id },
+        updated_at: new Date(Number(item.deletedAt) || Date.now()).toISOString()
+      });
+    }
+  }
+
+  if (rowsById.size) {
+    const { error } = await supabase.from("mindflow_maps").upsert([...rowsById.values()], { onConflict: "owner_id,map_id" });
     if (error) throw error;
   }
 
-  return { ...workspace, maps: [...merged.values()].sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0)) };
+  return {
+    ...workspace,
+    maps: [...merged.values()].sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0)),
+    deletedMaps: [...deletedById.values()]
+  };
 }
