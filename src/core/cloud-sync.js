@@ -116,7 +116,9 @@ export async function syncWorkspace(workspace) {
   for (const item of deletedById.values()) {
     const remote = remoteById.get(item.id);
     const remoteTime = remote ? new Date(remote.updated_at).getTime() || 0 : 0;
-    if (!remote || remote.payload?.__mindflowDeleted !== true || Number(item.deletedAt || 0) > remoteTime) {
+    // Upload a tombstone only when it is newer than the remote row.
+    // An old local deletion marker must never overwrite a newer restored/edited map.
+    if (!remote || Number(item.deletedAt || 0) > remoteTime) {
       rowsById.set(item.id, {
         owner_id: user.id,
         map_id: item.id,
