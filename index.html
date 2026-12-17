@@ -1921,20 +1921,44 @@
     let autoCloudSyncRunning = false;
     let autoCloudSyncPending = false;
     let cloudAutoEnabled = false;
+    let localWorkspaceRevision = 0;
 
     function queueAutomaticCloudSave() {
       if (!cloudReady || !cloudAutoEnabled) return;
       clearTimeout(autoCloudSyncTimer);
       autoCloudSyncTimer = setTimeout(async () => {
+        autoCloudSyncTimer = null;
         if (autoCloudSyncRunning) { autoCloudSyncPending = true; return; }
+        // Let a pending canvas save finish before taking the cloud snapshot.
+        if (saveTimer) {
+          queueAutomaticCloudSave();
+          return;
+        }
         autoCloudSyncRunning = true;
+        const syncRevision = localWorkspaceRevision;
+        const syncSnapshot = JSON.parse(JSON.stringify(store));
         try {
           document.getElementById("saveStatus").textContent = "Menyimpan online...";
-          const merged = await syncWorkspace(store);
+          const merged = await syncWorkspace(syncSnapshot);
+          // Never replace newer in-memory edits with the result of an older request.
+          if (localWorkspaceRevision !== syncRevision || saveTimer) {
+            autoCloudSyncPending = true;
+            document.getElementById("saveStatus").textContent = "✓ Tersimpan offline · sync ulang";
+            return;
+          }
+          if (!merged.maps?.some(map => map.id === merged.activeId)) {
+            merged.activeId = merged.maps?.[0]?.id || null;
+          }
+          const previousActive = syncSnapshot.maps?.find(map => map.id === syncSnapshot.activeId);
+          const nextActive = merged.maps?.find(map => map.id === merged.activeId);
+          const activeCanvasChanged = syncSnapshot.activeId !== merged.activeId ||
+            JSON.stringify({data:previousActive?.data,layout:previousActive?.layout,themeKey:previousActive?.themeKey}) !==
+            JSON.stringify({data:nextActive?.data,layout:nextActive?.layout,themeKey:nextActive?.themeKey});
           store = merged;
           const snapshot = JSON.parse(JSON.stringify(store));
           localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
           await writeWorkspace(snapshot);
+          if (activeCanvasChanged && nextActive) await loadMapToCanvas(nextActive);
           document.getElementById("saveStatus").textContent = "✓ Tersimpan online";
         } catch (error) {
           console.warn("Autosave cloud belum berhasil; salinan lokal tetap tersimpan.", error);
@@ -1956,6 +1980,7 @@
     }
 
     function persistStore() {
+      localWorkspaceRevision += 1;
       const snapshot = JSON.parse(JSON.stringify(store));
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
@@ -1964,7 +1989,9 @@
       }
       writeWorkspace(snapshot).then(() => {
         queueAutomaticCloudSave();
-        document.getElementById("saveStatus").textContent = "✓ Tersimpan offline";
+        if (!autoCloudSyncRunning && !autoCloudSyncTimer) {
+          document.getElementById("saveStatus").textContent = "✓ Tersimpan offline";
+        }
       }).catch(error => {
         console.error("Gagal menyimpan MindFlow ke IndexedDB", error);
         document.getElementById("saveStatus").textContent = "⚠ Gagal menyimpan";
@@ -2215,6 +2242,7 @@
       store.deletedMaps = Array.isArray(store.deletedMaps) ? store.deletedMaps : [];
       store.deletedMaps = store.deletedMaps.filter(item => item.id !== active.id);
       store.deletedMaps.push({ id: active.id, deletedAt: Date.now() });
+      localWorkspaceRevision += 1;
       if (store.maps.length === 0) {
         const replacementId = "map-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
         store.maps.push({
@@ -2854,7 +2882,20 @@ Gunakan bahasa Indonesia yang singkat dan jelas.`;
         cloudUser = await ensureAnonymousCloudUser();
         cloudAutoEnabled = Boolean(cloudUser);
         if (!cloudAutoEnabled) return;
-        const merged = await syncWorkspace(store);
+        if (saveTimer) {
+          queueAutomaticCloudSave();
+          return;
+        }
+        const syncRevision = localWorkspaceRevision;
+        const syncSnapshot = JSON.parse(JSON.stringify(store));
+        const merged = await syncWorkspace(syncSnapshot);
+        if (localWorkspaceRevision !== syncRevision || saveTimer) {
+          queueAutomaticCloudSave();
+          return;
+        }
+        if (!merged.maps?.some(map => map.id === merged.activeId)) {
+          merged.activeId = merged.maps?.[0]?.id || null;
+        }
         store = merged;
         const snapshot = JSON.parse(JSON.stringify(store));
         localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
@@ -2882,7 +2923,18 @@ Gunakan bahasa Indonesia yang singkat dan jelas.`;
         cloudButton.textContent = "Menyinkronkan...";
         flushActiveMap();
         if (!cloudUser) cloudUser = await ensureAnonymousCloudUser();
-        const merged = await syncWorkspace(store);
+        const syncRevision = localWorkspaceRevision;
+        const syncSnapshot = JSON.parse(JSON.stringify(store));
+        const merged = await syncWorkspace(syncSnapshot);
+        if (localWorkspaceRevision !== syncRevision || saveTimer) {
+          cloudAutoEnabled = true;
+          queueAutomaticCloudSave();
+          document.getElementById("saveStatus").textContent = "✓ Tersimpan offline · sync ulang dijadwalkan";
+          return;
+        }
+        if (!merged.maps?.some(map => map.id === merged.activeId)) {
+          merged.activeId = merged.maps?.[0]?.id || null;
+        }
         store = merged;
         const snapshot = JSON.parse(JSON.stringify(store));
         localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
